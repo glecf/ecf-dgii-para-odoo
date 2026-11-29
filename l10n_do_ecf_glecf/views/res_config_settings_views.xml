@@ -148,9 +148,9 @@
                              help="Al enviar un e-CF, su número, fechas, importes, líneas y los datos de tu empresa y de tu cliente van a GLECF, que los guarda para entregarlos a la DGII.">
                         <field name="glecf_consent"/>
                         <div class="mt8">
-                            <a href="https://glecf.com/legal#privacidad" target="_blank">Política de privacidad</a>
+                            <a href="https://glecf.com/privacidad/" target="_blank">Política de privacidad</a>
                             <span class="text-muted"> · </span>
-                            <a href="https://glecf.com/legal#terminos" target="_blank">Términos del servicio</a>
+                            <a href="https://glecf.com/terminos/" target="_blank">Términos del servicio</a>
                         </div>
                     </setting>
                     <setting id="glecf_auto_send" string="Enviar al publicar"

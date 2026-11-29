@@ -168,7 +168,7 @@ módulo te dice en Ajustes si ya están registradas.
 Nada sale de Odoo hasta que lo aceptas en Ajustes. Al enviar un e-CF se mandan a
 GLECF su número, fechas, importes, líneas y los datos de tu empresa y de tu
 cliente. Tus facturas siguen en tu Odoo: si dejas GLECF, nada en Odoo queda
-bloqueado. Ver la [política de privacidad](https://glecf.com/legal#privacidad).
+bloqueado. Ver la [política de privacidad](https://glecf.com/privacidad/).
 
 ## Soporte
 
