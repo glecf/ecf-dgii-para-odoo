@@ -52,6 +52,41 @@ def compatibilidad():
     return fallos
 
 
+def imprimir_qr():
+    """Odoo dibuja el QR con reportlab. Con Odoo 18 en Ubuntu 24.04, reportlab 4
+    sin rlPyCairo no dibuja ningún código de barras (Tuamini, 2026-12-01)."""
+    try:
+        env["ir.actions.report"].barcode("QR", "https://ecf.dgii.gov.do", width=100, height=100)
+    except Exception as error:
+        print("QR: FALLA. Odoo no puede dibujar codigos de barras: %s" % error)
+        print("  -> Suele faltar rlPyCairo. En Ubuntu o Debian: sudo apt install python3-rlpycairo")
+        print("  -> (con pip: pip install rlPyCairo) y reinicia Odoo.")
+        return False
+    print("QR: Odoo dibuja el codigo QR")
+    return True
+
+
+def probar_direccion():
+    """Al hacer el PDF, Odoo pide el QR, el logo y el diseño a esta dirección."""
+    from urllib.request import urlopen
+
+    P = env["ir.config_parameter"].sudo()
+    propia = P.get_param("report.url")
+    direccion = propia or P.get_param("web.base.url")
+    print("Direccion para imprimir: %s (%s)" % (direccion, "report.url" if propia else "web.base.url"))
+    try:
+        urlopen(direccion.rstrip("/") + "/web/login", timeout=10).close()
+    except Exception as error:
+        print("DIRECCION: FALLA. Este servidor no llega a %s: %s" % (direccion, error))
+        if propia:
+            print("  -> Prueba a borrar report.url en Ajustes > Tecnico > Parametros del sistema.")
+        else:
+            print("  -> Crea report.url con la direccion interna de Odoo, por ejemplo http://localhost:8069.")
+        return False
+    print("DIRECCION: el servidor llega a esa direccion")
+    return True
+
+
 print("=== VERIFICACION e-CF DGII ===")
 print("Odoo %s" % odoo.release.version)
 for nombre in ("l10n_do_glecf", MODULO, "web_studio"):
@@ -69,6 +104,13 @@ elif instalado:
 else:
     fallos = compatibilidad()
     print("RESULTADO: %s" % ("COMPATIBLE" if not fallos else "%s PUNTO(S) SIN ENCONTRAR" % fallos))
+
+print()
+print("=== CODIGO QR DE LA FACTURA ===")
+qr_ok = imprimir_qr()
+direccion_ok = probar_direccion()
+if qr_ok and direccion_ok:
+    print("RESULTADO QR: la factura saldra con el QR")
 
 print()
 print("=== MODULOS INSTALADOS FUERA DE ODOO ===")
