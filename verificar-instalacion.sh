@@ -126,7 +126,7 @@ if grep -q '=== FIN ===' "$SALIDA"; then
     sed -n '/^=== VERIFICACION/,/^=== FIN ===/p' "$SALIDA"
     echo "----- HASTA AQUÍ -----"
     echo
-    grep -E '^RESULTADO|^NO ENCONTRADO|^FALTA|^El modulo ya|^La localizacion' "$SALIDA"
+    grep -E '^RESULTADO|^NO ENCONTRADO|^FALTA|^El modulo ya|^La localizacion|^QR: FALLA|^DIRECCION: FALLA|^  -> ' "$SALIDA"
     echo "Informe también guardado en: $SALIDA"
 else
     echo "No terminó bien. Revisa o envía: $SALIDA"
