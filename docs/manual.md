@@ -189,10 +189,29 @@ hora de la firma, como pide la DGII.
 
 ![Factura impresa con el QR](img/09-factura-impresa.png)
 
-**Si el PDF sale sin QR, sin logo o sin diseño**, Odoo no llega a su propia
-dirección al generarlo. Pasa sobre todo con Docker o detrás de un proxy. Activa el
-modo de desarrollador, ve a Ajustes > Técnico > Parámetros del sistema y crea
-`report.url` con `http://localhost:8069`. Si tu Odoo usa otro puerto, pon ese.
+**Si el PDF sale sin QR**, hay dos causas posibles. El
+[verificador](../README.md#verificar-antes-de-instalar) prueba las dos y dice
+cuál es. También lo puedes mirar a mano:
+
+1. **Odoo no puede dibujar el QR.** Abre en el navegador
+   `https://TU-ODOO/report/barcode/?barcode_type=QR&value=prueba&width=200&height=200`.
+   Si da «Internal Server Error», a tu servidor le falta una pieza de la librería
+   que dibuja los códigos de barras. Pasa con Odoo 18 instalado en Ubuntu 24.04.
+   Quien administra el servidor lo arregla así, y después reinicia Odoo:
+
+   ```bash
+   sudo apt install python3-rlpycairo
+   ```
+
+   Si Odoo se instaló con pip, la orden es `pip install rlPyCairo`. En este caso
+   no cambies `report.url`: no lo arregla.
+
+2. **Odoo no llega a su propia dirección al generar el PDF.** El QR se ve en la
+   dirección de arriba, pero el PDF sale sin QR, **sin logo o sin diseño**. Pasa
+   sobre todo con Docker o detrás de un proxy. Activa el modo de desarrollador, ve
+   a Ajustes > Técnico > Parámetros del sistema y crea `report.url` con
+   `http://localhost:8069` (si tu Odoo usa otro puerto, pon ese). Si con ese
+   cambio el PDF sale peor, sin logo, bórralo: tu Odoo no está en ese puerto.
 
 Si tu plantilla de factura está personalizada, el módulo se instala igual y omite
 los ajustes que no puede aplicar. Ajustes te avisa de cuáles son: revisa lo impreso,
