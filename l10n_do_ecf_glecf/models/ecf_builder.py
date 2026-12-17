@@ -85,6 +85,12 @@ def ecf_type(move):
     return prefix[1:] if prefix.startswith("E") else ""
 
 
+def ncf(move):
+    """The e-NCF of the invoice. In Odoo 13 the Dominican localization keeps
+    the fiscal number in «ref» (shown as the document number)."""
+    return (move.ref or "").strip() if move.l10n_latam_use_documents else ""
+
+
 def build_ecf_data(move, now=None):
     """The `ecf_data` GLECF receives for `move`."""
     move.ensure_one()
@@ -136,11 +142,11 @@ def _check_invoice(move, tipo):
         raise UserError(
             _("%s: la moneda de la empresa debe ser el peso dominicano (DOP).") % move.name
         )
-    if not move.l10n_do_fiscal_number:
+    if not ncf(move):
         raise UserError(_("%s no tiene número e-NCF.") % move.name)
     if not move.invoice_date:
         raise UserError(_("%s no tiene fecha de factura.") % move.name)
-    if len(move.invoice_line_ids.filtered(lambda line: line.display_type == "product")) > MAX_LINES:
+    if len(move.invoice_line_ids.filtered(lambda line: not line.display_type)) > MAX_LINES:
         raise UserError(_("%(doc)s tiene más de %(max)s líneas, el máximo de un e-CF.") % {"doc": move.name, "max": MAX_LINES})
 
 
@@ -163,9 +169,13 @@ def _exchange_rate(move):
               "no se puede declarar en un e-CF. Las admitidas son %(list)s.")
             % {"doc": move.name, "cur": move.currency_id.name, "list": ", ".join(sorted(DGII_CURRENCIES))}
         )
-    lines = move.line_ids.filtered(lambda line: line.currency_id == move.currency_id and line.currency_rate)
-    company_per_unit = lines[:1].currency_rate
-    rate = float_round(1 / company_per_unit, precision_digits=4) if company_per_unit else 0.0
+    # Odoo 13 keeps no rate on the entry: it is the one of the accounting
+    # date, the same Odoo took to book the invoice in pesos.
+    per_unit = move.env["res.currency"]._get_conversion_rate(
+        move.currency_id, move.company_id.currency_id, move.company_id,
+        move.date or move.invoice_date,
+    )
+    rate = float_round(per_unit, precision_digits=4) if per_unit else 0.0
     if float_compare(rate, 0, precision_digits=4) <= 0 or float_compare(rate, 1, precision_digits=4) == 0:
         raise UserError(
             _("%(doc)s está en %(cur)s y no tiene tasa de cambio a pesos. Pon la tasa del día en "
@@ -200,7 +210,7 @@ def _other_currency_detail(item):
 def _id_doc(move, tipo):
     id_doc = {
         "TipoeCF": tipo,
-        "eNCF": move.l10n_do_fiscal_number,
+        "eNCF": ncf(move),
     }
     if tipo in TYPES_WITH_SEQUENCE_EXPIRY and move.company_id.l10n_do_ecf_service_env == "TesteCF":
         id_doc["FechaVencimientoSecuencia"] = _date(TEST_SEQUENCE_EXPIRY)
@@ -230,7 +240,7 @@ def _id_doc(move, tipo):
 
     # Cash if it is paid, or if it is due the same day: the job sends it right
     # after posting, usually before the payment is registered.
-    cash = move.payment_state in ("paid", "in_payment") or (
+    cash = move.invoice_payment_state in ("paid", "in_payment") or (
         not move.invoice_date_due or move.invoice_date_due <= move.invoice_date
     )
     if tipo == "43":
@@ -256,11 +266,12 @@ def _sequence_expiry(move):
     # Of the type, not of the journal of the invoice (2026-11-24): the DGII
     # authorizes one sequence per type, and a date typed on the row of another
     # journal never reached the e-CF.
-    sequence = move.env["l10n_do.account.journal.document_type"].search([
+    sequence = move.env["ir.sequence"].sudo().search([
         ("company_id", "=", move.company_id.id),
+        ("l10n_latam_journal_id", "!=", False),
         ("l10n_latam_document_type_id", "=", move.l10n_latam_document_type_id.id),
     ])._glecf_reference()
-    return sequence.l10n_do_ncf_expiration_date or move.l10n_do_ncf_expiration_date
+    return sequence.expiration_date or move.ncf_expiration_date
 
 
 def _email(text):
@@ -392,7 +403,7 @@ def _items_and_totals(move, tipo, rate=None):
     currency = move.currency_id if not rate else company.currency_id
     groups = _tax_groups(move)
 
-    lines = move.invoice_line_ids.filtered(lambda line: line.display_type == "product")
+    lines = move.invoice_line_ids.filtered(lambda line: not line.display_type)
     if not lines:
         raise UserError(_("%s no tiene líneas.") % move.name)
 
@@ -512,7 +523,7 @@ def _items_and_totals(move, tipo, rate=None):
 def _tax_groups(move):
     company = move.company_id
     groups = {
-        # Odoo 16: the tax groups of the Dominican chart are shared records.
+        # The tax groups of the Dominican chart are shared records.
         name: move.env.ref("l10n_do.group_%s" % name, raise_if_not_found=False)
         for name in ("itbis", "isr")
     }
@@ -637,7 +648,10 @@ def _itbis_amounts(move, itbis_group):
     for line in move.line_ids.filtered(lambda line: line.tax_line_id):
         tax = line.tax_line_id
         if itbis_group and tax.tax_group_id == itbis_group and tax.amount in ITBIS_INDICATORS:
-            amounts[ITBIS_INDICATORS[tax.amount]] += abs(line.amount_currency)
+            # Odoo 13 fills amount_currency only on entries in another currency.
+            amounts[ITBIS_INDICATORS[tax.amount]] += abs(
+                line.amount_currency if line.currency_id else line.balance
+            )
     return {key: move.currency_id.round(value) for key, value in amounts.items()}
 
 
@@ -668,7 +682,8 @@ def _origin(move):
     if not origin and move.l10n_do_origin_ncf:
         origin = move.search([
             ("company_id", "=", move.company_id.id),
-            ("l10n_do_fiscal_number", "=", move.l10n_do_origin_ncf),
+            ("ref", "=", move.l10n_do_origin_ncf),
+            ("type", "in", ("out_invoice", "out_refund", "in_invoice")),
             ("state", "=", "posted"),
         ], limit=1)
     return origin
@@ -676,7 +691,7 @@ def _origin(move):
 
 def _reference(move, tipo):
     origin = _origin(move)
-    origin_ncf = move.l10n_do_origin_ncf or origin.l10n_do_fiscal_number
+    origin_ncf = move.l10n_do_origin_ncf or ncf(origin)
     if not origin_ncf or not origin.invoice_date:
         raise UserError(
             _("%s: la nota debe apuntar a una factura publicada de esta empresa (campo «Modifica»).") % move.name
@@ -690,7 +705,9 @@ def _reference(move, tipo):
         "FechaNCFModificado": _date(origin.invoice_date),
         "CodigoModificacion": code,
     }
-    reason = _one_line(move.ref or "")[:MAX_REASON]
+    # Odoo 13 keeps the e-NCF in «ref»: the reason typed on the note is saved
+    # apart when the note is created.
+    reason = _one_line(move.glecf_reason or "")[:MAX_REASON]
     if reason:
         reference["RazonModificacion"] = reason
     return reference

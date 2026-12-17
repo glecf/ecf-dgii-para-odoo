@@ -1,37 +1,47 @@
-/** @odoo-module **/
 // Reload an invoice on screen when GLECF changes its e-CF status (2026-10-29).
 // Before, the status only changed after reloading the page by hand.
-// Odoo 16: the bus has no subscribe(); every notification arrives through
-// one "notification" event and is filtered by its type.
-import { registry } from "@web/core/registry";
+// Odoo 13: the notifications of the bus arrive through the "notification"
+// event of the bus service, and the screen is reloaded from its controller.
+odoo.define("l10n_do_ecf_glecf.refresh", function (require) {
+    "use strict";
 
-export const glecfRefreshService = {
-    dependencies: ["bus_service", "action", "router"],
-    start(env, { bus_service, action, router }) {
-        bus_service.addEventListener("notification", ({ detail: notifications }) => {
-            for (const { type, payload } of notifications) {
-                if (type !== "glecf_move_updated") {
-                    continue;
+    var WebClient = require("web.WebClient");
+
+    WebClient.include({
+        show_application: function () {
+            var self = this;
+            return this._super.apply(this, arguments).then(function () {
+                self.call("bus_service", "onNotification", self, self._onGlecfNotification);
+                self.call("bus_service", "startPolling");
+            });
+        },
+
+        _onGlecfNotification: function (notifications) {
+            var ids = [];
+            _.each(notifications, function (notification) {
+                var message = notification[1];
+                if (message && message.type === "glecf_move_updated") {
+                    ids = ids.concat(message.ids || []);
                 }
-                const ids = (payload && payload.ids) || [];
-                const controller = action.currentController;
-                const props = controller && controller.props;
-                if (!props || props.resModel !== "account.move") {
-                    return;
-                }
-                const viewType = controller.view && controller.view.type;
-                // The address of the page says which invoice is on screen. The
-                // props do not: after «Nuevo» they keep the invoice opened before,
-                // or have none (2026-10-29).
-                const resId = Number(router.current.hash.id) || props.resId;
-                const shown = viewType === "list" || (viewType === "form" && ids.includes(resId));
-                if (shown) {
-                    action.restore(controller.jsId);
-                }
+            });
+            if (!ids.length) {
                 return;
             }
-        });
-    },
-};
-
-registry.category("services").add("glecf_refresh", glecfRefreshService);
+            var controller = this.action_manager && this.action_manager.getCurrentController();
+            var widget = controller && controller.widget;
+            if (!widget || widget.modelName !== "account.move" || !widget.reload) {
+                return;
+            }
+            // Never while somebody is typing: a reload would drop the changes.
+            if (widget.mode === "edit") {
+                return;
+            }
+            var state = widget.model && widget.model.get(widget.handle, {raw: true});
+            var shown = widget.viewType === "list" ||
+                (widget.viewType === "form" && state && _.contains(ids, state.res_id));
+            if (shown) {
+                widget.reload();
+            }
+        },
+    });
+});

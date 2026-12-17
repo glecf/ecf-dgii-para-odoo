@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="assets_backend" name="e-CF GLECF" inherit_id="web.assets_backend">
+        <xpath expr="." position="inside">
+            <script type="text/javascript" src="/l10n_do_ecf_glecf/static/src/js/glecf_refresh.js"/>
+        </xpath>
+    </template>
+</odoo>

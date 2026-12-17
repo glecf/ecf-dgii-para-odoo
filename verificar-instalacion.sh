@@ -32,7 +32,7 @@ en_contenedor() {
 [ -z "$CONTENEDOR" ] || en_contenedor "$CONTENEDOR"
 
 PID=""
-# Without pgrep (the Odoo 16 Docker image has none), look in /proc.
+# Without pgrep (the Odoo Docker image has none), look in /proc.
 if command -v pgrep >/dev/null 2>&1; then
     PROCESOS=$(pgrep -f 'odoo' 2>/dev/null)
 else

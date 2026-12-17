@@ -14,9 +14,8 @@ class IrUiView(models.Model):
     _inherit = "ir.ui.view"
 
     def _glecf_combined_arch(self):
-        if hasattr(self, "_get_combined_arch"):
-            return self._get_combined_arch()
-        return etree.fromstring(self.get_combined_arch())
+        # Odoo 13: read_combined gives the whole template, from its root view.
+        return etree.fromstring(self.read_combined(["arch"])["arch"])
 
     @api.model
     def _glecf_apply_optional_touches(self):
@@ -34,7 +33,7 @@ class IrUiView(models.Model):
             vista = views.env.ref("l10n_do_ecf_glecf." + nombre, raise_if_not_found=False)
             if vista:
                 vista.active = False
-                vista.flush_recordset(["active"])
+                vista.flush(["active"])
             # During an install or update Odoo leaves out the views a customer
             # made by hand, so a node they removed looked present and the touch
             # broke every printed invoice (Zennio, 2026-11-25).

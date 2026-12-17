@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- Odoo 13: the e-NCF come from Odoo sequences. One row per type; the
+         next number is set here (the first one the DGII authorized). -->
     <record id="glecf_sequences_view_tree" model="ir.ui.view">
         <field name="name">glecf.sequences.tree</field>
-        <field name="model">l10n_do.account.journal.document_type</field>
+        <field name="model">ir.sequence</field>
         <field name="priority">100</field>
         <field name="arch" type="xml">
             <tree string="Secuencias e-NCF" editable="top" create="false" delete="false"
                   decoration-warning="glecf_expiry_unchecked"
                   default_order="l10n_latam_document_type_id">
                 <field name="l10n_latam_document_type_id" readonly="1"/>
-                <field name="company_id" groups="base.group_multi_company" optional="show"/>
+                <field name="company_id" groups="base.group_multi_company" readonly="1"/>
                 <field name="glecf_last_number"/>
-                <field name="l10n_do_ncf_expiration_date" string="Válida hasta"/>
+                <field name="number_next_actual" string="Siguiente número"/>
+                <field name="glecf_next_number"/>
+                <field name="expiration_date" string="Válida hasta"/>
                 <field name="glecf_expiry_confirmed" widget="boolean_toggle"/>
                 <field name="glecf_expiry_unchecked" invisible="1"/>
             </tree>

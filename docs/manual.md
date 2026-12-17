@@ -5,22 +5,22 @@ la DGII como comprobantes fiscales electrónicos (e-CF), según la Ley núm. 32-
 de Facturación Electrónica y el Decreto 587-24. La firma y el envío los hace
 [GLECF](https://glecf.com).
 
-> **El módulo está en mejora continua.** Funciona en Odoo 16 Community y
-> Enterprise. Las capturas son de una empresa de pruebas.
+> **El módulo está en mejora continua.** Esta es la rama de Odoo 13, probada en
+> Odoo 13 Community. Las capturas son de una empresa de pruebas en otra versión
+> de Odoo: en la 13 las pantallas se ven algo distintas, con los mismos pasos.
 
 ## Antes de empezar
 
-- Odoo 16. La localización dominicana viene incluida.
-- Una cuenta de GLECF con **plan de pago** (Licencia Anual, Plan Pro o plan a
+- Odoo 13. La localización dominicana viene incluida; si ya usas la de Indexa
+  (`l10n_do_accounting`), lee antes «Instalación» en el
+  [README](../README.md#instalación).
+- Una cuenta de GLECF con **plan de pago** (Plan Basic, Plan Pro o plan a
   medida). El Plan Gratis no incluye Odoo:
   [glecf.com/precios](https://glecf.com/precios/).
 - El certificado digital de la empresa (.p12). Si ya lo subiste a GLECF, por
   ejemplo al certificarte, no hace falta tenerlo a mano.
-- Odoo.sh o servidor propio. Odoo Online no admite módulos externos.
-- El módulo instalado: en Odoo.sh, desde la
-  [tienda de Odoo](https://apps.odoo.com/apps/modules/16.0/l10n_do_ecf_glecf)
-  («Deploy on Odoo.sh»); en un servidor propio, como dice el
-  [README](../README.md#instalación).
+- Servidor propio u Odoo.sh. Odoo Online no admite módulos externos.
+- El módulo instalado, como dice el [README](../README.md#instalación).
 
 ## 1. Marcar la empresa como emisor electrónico
 
@@ -92,14 +92,15 @@ Portal de Certificación.
 ## 5. Las secuencias e-NCF
 
 **Configurar las secuencias e-NCF** abre una lista con una fila por cada tipo de
-comprobante. Pon a cada uno la fecha de vencimiento que autorizó la DGII: vale
-para ese tipo en todos tus diarios. En amarillo, las que aún tienen la fecha que
+comprobante. Pon a cada uno la fecha de vencimiento que autorizó la DGII y, en
+**Siguiente número**, el primero que te toca: valen para ese tipo en todos tus
+diarios. En amarillo, las que aún tienen la fecha que
 puso Odoo; si esa fecha es la correcta, activa «Revisada».
 
 ![Secuencias e-NCF](img/04-secuencias.png)
 
-El primer número de cada tipo se escribe en su primera factura. Después Odoo
-sigue solo.
+Después del primero, Odoo sigue solo. La columna **Siguiente e-NCF** enseña el
+número completo que llevará la próxima factura de ese tipo.
 
 ## 6. Facturar
 
@@ -108,20 +109,18 @@ Antes de la primera factura, marca **Datos que se envían a GLECF** en Ajustes.
 1. En *Facturación > Clientes > Facturas*, pulsa **Nuevo** y elige el cliente.
    Odoo propone el tipo: **Crédito Fiscal** si el cliente tiene RNC, **Consumo**
    si no.
-2. La primera factura de cada tipo pide el **Número de Documento** (el primer
-   e-NCF, por ejemplo E310000000001). Después Odoo sigue solo.
-3. Añade las líneas con su **ITBIS** y pulsa **Confirmar**.
+2. Añade las líneas con su **ITBIS** y pulsa **Confirmar**.
 
 ![Factura nueva, en borrador](img/10-factura-nueva.png)
 
-En unos segundos sale a la DGII y la respuesta vuelve a la factura. El estado
-cambia solo en la pantalla, sin recargar.
+En un minuto como mucho sale a la DGII y la respuesta vuelve a la factura. El
+estado cambia solo en la pantalla, sin recargar.
 
 ![Factura aceptada por la DGII](img/11-factura-aceptada.png)
 
 | Estado | Qué significa |
 |---|---|
-| Por enviar | Sale sola en unos segundos. Si **Enviar al publicar** está desactivado en Ajustes, pulsa **Enviar a la DGII** |
+| Por enviar | Sale sola en un minuto como mucho. Si **Enviar al publicar** está desactivado en Ajustes, pulsa **Enviar a la DGII** |
 | Esperando a la DGII | Enviado; falta la respuesta |
 | Aceptado | Listo |
 | Aceptado con observaciones | Válido; lee el mensaje |
@@ -258,7 +257,7 @@ copia no tiene ningún problema: descarga la versión publicada con estas dos
 
 ```bash
 git fetch origin
-git reset --hard origin/16.0
+git reset --hard origin/13.0
 ```
 
 ## Ayuda

@@ -20,10 +20,8 @@
                         attrs="{'invisible': ['|', '|', ('glecf_received_id', '=', False), ('state', '=', 'cancel'), ('glecf_approval_state', '!=', False)]}"
                         groups="account.group_account_invoice"/>
             </xpath>
-            <xpath expr="//div[@name='journal_div']" position="after">
-                <field name="glecf_approval_state" widget="badge" attrs="{'invisible': [('glecf_approval_state', '=', False)]}"
-                       decoration-success="glecf_approval_state == 'aceptado'"
-                       decoration-danger="glecf_approval_state == 'rechazado'"/>
+            <xpath expr="//group[@id='header_right_group']" position="inside">
+                <field name="glecf_approval_state" attrs="{'invisible': [('glecf_approval_state', '=', False)]}"/>
                 <field name="glecf_approval_message" attrs="{'invisible': [('glecf_approval_message', 'in', [False, ''])]}"/>
             </xpath>
         </field>

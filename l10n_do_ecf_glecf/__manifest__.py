@@ -11,17 +11,16 @@ Electrónica y el Decreto 587-24. Los firma y los envía GLECF
 (https://glecf.com) con tu certificado digital. Los datos de tus facturas solo
 salen de Odoo después de que lo aceptes en Ajustes.
 """,
-    "version": "16.0.1.2.5",
+    "version": "13.0.1.2.5",
     "category": "Accounting/Localizations/EDI",
     "author": "GLECF",
     "website": "https://glecf.com",
     "support": "soporte@glecf.com",
     "license": "OPL-1",
-    "countries": ["do"],
-    "depends": ["l10n_do_glecf"],
+    "depends": ["l10n_do_glecf", "bus"],
     "data": [
-        "security/ir.model.access.csv",
         "data/ir_cron.xml",
+        "views/assets.xml",
         "views/glecf_certificate_wizard_views.xml",
         "views/glecf_sequences_views.xml",
         "views/res_config_settings_views.xml",
@@ -30,11 +29,6 @@ salen de Odoo después de que lo aceptes en Ajustes.
         "data/retoques_factura.xml",
         "views/received_views.xml",
     ],
-    "assets": {
-        "web.assets_backend": [
-            "l10n_do_ecf_glecf/static/src/js/glecf_refresh.js",
-        ],
-    },
     "images": ["static/description/banner.png"],
     "installable": True,
     "application": False,

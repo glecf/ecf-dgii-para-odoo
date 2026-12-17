@@ -36,7 +36,7 @@
                                     <strong>Plan <field name="glecf_plan_label" class="oe_inline"/>
                                     </strong>
                                 </div>
-                                <field name="glecf_plan_usage" class="text-muted" decoration-warning="glecf_plan_low"/>
+                                <field name="glecf_plan_usage" class="text-muted"/>
                                 <a href="https://app.glecf.com/cuenta" target="_blank" attrs="{'invisible': [('glecf_plan_low', 'in', [False, '', 0])]}">Mejorar el plan</a>
                             </div>
                             <div class="mt16" attrs="{'invisible': [('glecf_api_key', 'in', [False, '', 0])]}">
@@ -47,7 +47,7 @@
                                     </strong>
                                 </div>
                                 <div attrs="{'invisible': ['|', ('l10n_do_ecf_service_env', '=', 'eCF'), ('glecf_issuer_state', 'in', ['no', 'facturador_gratuito'])]}">
-                                    <button name="action_glecf_connect" type="object" string="Cambiar a Producción" class="btn-link ps-0" icon="fa-arrow-right"/>
+                                    <button name="action_glecf_connect" type="object" string="Cambiar a Producción" class="btn-link pl-0" icon="fa-arrow-right"/>
                                     <div class="text-muted small">
                                     Vuelves a GLECF y eliges «Producción» al autorizar.
                                 </div>
@@ -60,7 +60,7 @@
                                 </div>
                             </div>
                             <div class="mt8" attrs="{'invisible': [('glecf_api_key', 'in', [False, '', 0])]}">
-                                <button name="action_glecf_check_connection" type="object" string="Comprobar conexión" class="btn-link ps-0" icon="fa-arrow-right"/>
+                                <button name="action_glecf_check_connection" type="object" string="Comprobar conexión" class="btn-link pl-0" icon="fa-arrow-right"/>
                                 <button name="action_glecf_connect" type="object" string="Volver a conectar" class="btn-link"/>
                             </div>
                         </div>
@@ -88,7 +88,7 @@
                             <div class="mt8 text-warning">
                             Ya está disponible la versión <field name="glecf_module_update" class="oe_inline"/>.
                             <div>
-                                    <a href="https://github.com/glecf/ecf-dgii-para-odoo/blob/16.0/docs/manual.md#actualizar-el-módulo" target="_blank">Cómo actualizar</a>
+                                    <a href="https://github.com/glecf/ecf-dgii-para-odoo/blob/13.0/docs/manual.md#actualizar-el-módulo" target="_blank">Cómo actualizar</a>
                                 </div>
                             </div>
                         </div>
@@ -142,20 +142,20 @@
                             <div class="text-muted small">
                             El archivo y su contraseña los guarda GLECF, no Odoo.
                         </div>
-                            <button name="%(l10n_do_ecf_glecf.action_glecf_certificate_wizard)d" type="action" string="Subir certificado" class="btn-link ps-0" icon="fa-arrow-right"/>
+                            <button name="%(l10n_do_ecf_glecf.action_glecf_certificate_wizard)d" type="action" string="Subir certificado" class="btn-link pl-0" icon="fa-arrow-right"/>
                         </div>
                     </div>
                     <div class="col-12 col-lg-6 o_setting_box" id="glecf_sequences">
                         <div class="o_setting_left_pane"/>
                         <div class="o_setting_right_pane">
                             <span class="o_form_label">Secuencias e-NCF</span>
-                            <div class="text-muted">Cada tipo de e-CF usa la secuencia que autorizó la DGII. Aquí va su fecha de vencimiento; el primer número se escribe en la primera factura de cada tipo y Odoo sigue desde ahí.</div>
+                            <div class="text-muted">Cada tipo de e-CF usa la secuencia que autorizó la DGII. Aquí van su fecha de vencimiento y el siguiente número: pon el primero que te autorizó la DGII y Odoo sigue desde ahí.</div>
                             <div class="mt8 text-warning" attrs="{'invisible': [('glecf_sequences_to_check', 'in', [False, '', 0])]}">
                             Secuencias con la fecha de vencimiento que puso Odoo:
                             <field name="glecf_sequences_to_check" class="oe_inline"/>.
                             Compruébalas con tu autorización de la DGII.
                         </div>
-                            <button name="action_glecf_sequences" type="object" string="Configurar las secuencias e-NCF" class="btn-link ps-0" icon="fa-arrow-right"/>
+                            <button name="action_glecf_sequences" type="object" string="Configurar las secuencias e-NCF" class="btn-link pl-0" icon="fa-arrow-right"/>
                         </div>
                     </div>
                     <div class="col-12 col-lg-6 o_setting_box" id="glecf_consent">
@@ -178,7 +178,7 @@
                         </div>
                         <div class="o_setting_right_pane">
                             <label for="glecf_auto_send" string="Enviar al publicar"/>
-                            <div class="text-muted">Cada e-CF se envía un momento después de publicarlo. Si no, usa «Enviar a la DGII» en la factura.</div>
+                            <div class="text-muted">Cada e-CF se envía solo, en un minuto como mucho, después de publicarlo. Si no, usa «Enviar a la DGII» en la factura.</div>
                         </div>
                     </div>
                     <div class="col-12 col-lg-6 o_setting_box" id="glecf_received" attrs="{'invisible': [('glecf_api_key', 'in', [False, '', 0])]}">
@@ -192,7 +192,7 @@
                                 <label for="glecf_received_journal_id" string="Diario" class="col-lg-3 o_light_label"/>
                                 <field name="glecf_received_journal_id" placeholder="El primero de compras" options="{'no_create': True}"/>
                             </div>
-                            <button name="action_glecf_fetch_received" type="object" string="Traer los recibidos ahora" class="btn-link ps-0" icon="fa-arrow-right" attrs="{'invisible': [('glecf_receive', 'in', [False, '', 0])]}"/>
+                            <button name="action_glecf_fetch_received" type="object" string="Traer los recibidos ahora" class="btn-link pl-0" icon="fa-arrow-right" attrs="{'invisible': [('glecf_receive', 'in', [False, '', 0])]}"/>
                         </div>
                     </div>
                     <div class="col-12 col-lg-6 o_setting_box" id="glecf_dgii_urls">
@@ -205,15 +205,15 @@
                         </div>
                             <div class="row mt8">
                                 <span class="col-7 o_light_label">URL Recepción ECF</span>
-                                <span class="col-5 fw-bold">api.glecf.com</span>
+                                <span class="col-5 font-weight-bold">api.glecf.com</span>
                             </div>
                             <div class="row">
                                 <span class="col-7 o_light_label">URL Aprobación Comercial</span>
-                                <span class="col-5 fw-bold">api.glecf.com</span>
+                                <span class="col-5 font-weight-bold">api.glecf.com</span>
                             </div>
                             <div class="row">
                                 <span class="col-7 o_light_label">URL Autentificación (opcional)</span>
-                                <span class="col-5 fw-bold">api.glecf.com</span>
+                                <span class="col-5 font-weight-bold">api.glecf.com</span>
                             </div>
                             <div class="mt8 text-muted small">
                             Escribe solo api.glecf.com: la DGII ya pone «https://» y completa el resto.

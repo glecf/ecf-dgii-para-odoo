@@ -10,7 +10,7 @@ import logging
 import requests
 
 from odoo import _, release
-from odoo.modules.module import get_manifest
+from odoo.modules.module import load_information_from_description_file
 
 _logger = logging.getLogger(__name__)
 
@@ -18,6 +18,11 @@ _logger = logging.getLogger(__name__)
 # point it anywhere else.
 API_URL = "https://api.glecf.com/api/v1"
 TIMEOUT = 30
+
+
+def module_version():
+    """The version in the manifest of this copy of the module."""
+    return load_information_from_description_file("l10n_do_ecf_glecf").get("version", "")
 
 
 class GlecfError(Exception):
@@ -45,7 +50,7 @@ class GlecfClient:
             "User-Agent": "odoo-%s l10n_do_ecf_glecf" % release.version,
             # GLECF answers with the latest version, for the notice in Settings:
             # nobody's copy of the module updates by itself (2026-10-30).
-            "X-Module-Version": get_manifest("l10n_do_ecf_glecf").get("version", ""),
+            "X-Module-Version": module_version(),
         }
         if self.api_key:
             headers["X-API-Key"] = self.api_key

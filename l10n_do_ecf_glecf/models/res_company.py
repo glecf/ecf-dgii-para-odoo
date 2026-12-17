@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+import logging
 import secrets
 import time
 from urllib.parse import urlencode
@@ -8,10 +9,11 @@ from urllib.parse import urlencode
 from odoo import _, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.http import request
-from odoo.modules.module import get_manifest
 from odoo.tools import parse_version
 
-from .glecf_client import GlecfClient, GlecfError
+from .glecf_client import GlecfClient, GlecfError, module_version
+
+_logger = logging.getLogger(__name__)
 
 REGISTER_URL = "https://glecf.com/register"
 PLAN_URL = "https://app.glecf.com/cuenta"
@@ -107,7 +109,7 @@ class ResCompany(models.Model):
     glecf_module_update = fields.Char(compute="_compute_glecf_module_update")
 
     def _compute_glecf_module_update(self):
-        installed = parse_version(get_manifest("l10n_do_ecf_glecf").get("version", "0"))
+        installed = parse_version(module_version() or "0")
         for company in self:
             latest = company.glecf_module_latest
             company.glecf_module_update = latest if latest and parse_version(latest) > installed else False
@@ -136,10 +138,10 @@ class ResCompany(models.Model):
                 company.glecf_plan_low = company.glecf_ecf_remaining * 10 <= company.glecf_ecf_limit
 
     def _compute_glecf_sequences_to_check(self):
-        types = self.env["l10n_do.account.journal.document_type"].sudo()
+        sequences = self.env["ir.sequence"].sudo()
         for company in self:
             company.glecf_sequences_to_check = len(
-                types.search(types._glecf_issued_domain(company)).filtered("glecf_expiry_unchecked")
+                sequences.search(sequences._glecf_issued_domain(company)).filtered("glecf_expiry_unchecked")
             )
 
     def _glecf_check_admin(self):
@@ -152,14 +154,14 @@ class ResCompany(models.Model):
     def action_glecf_sequences(self):
         """The e-NCF sequences of the e-CF types this company issues, in one list."""
         self.ensure_one()
-        types = self.env["l10n_do.account.journal.document_type"]
+        sequences = self.env["ir.sequence"]
         return {
             "type": "ir.actions.act_window",
             "name": _("Secuencias e-NCF"),
-            "res_model": types._name,
+            "res_model": sequences._name,
             "view_mode": "tree",
             "views": [(self.env.ref("l10n_do_ecf_glecf.glecf_sequences_view_tree").id, "tree")],
-            "domain": types._glecf_issued_domain(self),
+            "domain": sequences._glecf_issued_domain(self),
             "target": "current",
         }
 
@@ -170,9 +172,6 @@ class ResCompany(models.Model):
         res = super().write(vals)
         if vals.get("l10n_do_ecf_issuer"):
             self._glecf_use_documents()
-        if vals.get("glecf_consent"):
-            # What was waiting for the consent goes out now, not on the next pass.
-            self.env.ref("l10n_do_ecf_glecf.ir_cron_glecf_sync").sudo()._trigger()
         return res
 
     def _glecf_use_documents(self):
@@ -186,7 +185,7 @@ class ResCompany(models.Model):
             ("l10n_latam_use_documents", "=", False),
         ])
         for journal in journals:
-            if not self.env["account.move"].search_count([("journal_id", "=", journal.id)], limit=1):
+            if not self.env["account.move"].search([("journal_id", "=", journal.id)], limit=1):
                 journal.l10n_latam_use_documents = True
 
     def _glecf_odoo_rnc(self):
@@ -380,17 +379,10 @@ class ResCompany(models.Model):
             raise UserError(error.message) from error
         mismatch = self._glecf_rnc_mismatch_message()
         if mismatch:
-            return {
-                "type": "ir.actions.client",
-                "tag": "display_notification",
-                "params": {
-                    "type": "danger",
-                    "title": _("Esta clave de API es de otra empresa"),
-                    "message": mismatch,
-                    "sticky": True,
-                    "next": {"type": "ir.actions.client", "tag": "soft_reload"},
-                },
-            }
+            # Odoo 13 cannot show a notice and reload the screen in one go: what
+            # was read is kept, and the error tells what is wrong.
+            self.env.cr.commit()
+            raise UserError(mismatch)
         if self.glecf_certificate_name:
             message = _("La clave de API funciona. Certificado de %(name)s, válido hasta %(date)s.") % {
                 "name": self.glecf_certificate_name,
@@ -399,17 +391,10 @@ class ResCompany(models.Model):
             }
         else:
             message = _("La clave de API funciona. Ahora sube tu certificado digital.")
-        return {
-            "type": "ir.actions.client",
-            "tag": "display_notification",
-            "params": {
-                "type": "success",
-                "title": _("Conectado con GLECF"),
-                "message": message,
-                "sticky": False,
-                "next": {"type": "ir.actions.client", "tag": "soft_reload"},
-            },
-        }
+        # Odoo 13 cannot show a notice and reload Settings in one go: reload,
+        # so the plan, the certificate and the DGII status read now are seen.
+        _logger.info("GLECF: %s", message)
+        return {"type": "ir.actions.client", "tag": "reload"}
 
 
 def _base_url(company):

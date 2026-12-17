@@ -19,9 +19,8 @@ def origen(vista):
 
 
 def combinada(vista):
-    if hasattr(vista, "_get_combined_arch"):
-        return vista._get_combined_arch()
-    return etree.fromstring(vista.get_combined_arch())
+    # Odoo 13: read_combined gives the whole template, from its root view.
+    return etree.fromstring(vista.read_combined(["arch"])["arch"])
 
 
 def heredadas(vista, nivel=1):
@@ -39,6 +38,16 @@ def compatibilidad():
             plantillas.extend(etree.parse(ruta).getroot().iter("template"))
     for plantilla in plantillas:
         padre = env.ref(plantilla.get("inherit_id"), raise_if_not_found=False)
+        if not padre:
+            # Before installing, the Dominican invoice is the one of the
+            # localization this Odoo already has, if any.
+            padre = env.ref(
+                plantilla.get("inherit_id").replace("l10n_do_glecf.", "l10n_do_accounting."),
+                raise_if_not_found=False,
+            )
+        if not padre and plantilla.get("inherit_id").startswith("l10n_do_glecf."):
+            print("Sin localizacion dominicana todavia: %s se comprueba al instalar." % plantilla.get("id"))
+            continue
         if not padre:
             print("FALTA la plantilla %s" % plantilla.get("inherit_id"))
             fallos += 1
@@ -89,7 +98,7 @@ def probar_direccion():
 
 print("=== VERIFICACION e-CF DGII ===")
 print("Odoo %s" % odoo.release.version)
-for nombre in ("l10n_do_glecf", MODULO, "web_studio"):
+for nombre in ("l10n_do_glecf", "l10n_do_accounting", "l10n_do_debit_note", MODULO, "web_studio"):
     m = M.search([("name", "=", nombre)], limit=1)
     print("Modulo %s: estado=%s instalada=%s archivo=%s ruta=%s" % (
         nombre, m.state, m.latest_version, m.installed_version, get_module_path(nombre)))
@@ -97,8 +106,8 @@ for nombre in ("l10n_do_glecf", MODULO, "web_studio"):
 instalado = M.search([("name", "=", MODULO), ("state", "=", "installed")], limit=1)
 print()
 print("=== COMPATIBILIDAD DE LAS PLANTILLAS ===")
-if env.ref("l10n_do_glecf.informations", raise_if_not_found=False) is None:
-    print("La localizacion l10n_do_glecf no esta instalada.")
+if env.ref("account.report_invoice_document", raise_if_not_found=False) is None:
+    print("La facturacion de Odoo no esta instalada.")
 elif instalado:
     print("El modulo ya esta instalado: no hace falta esta comprobacion.")
 else:
@@ -121,18 +130,19 @@ for m in M.search([("state", "=", "installed")], order="name"):
 
 print()
 print("=== PLANTILLAS DE LA FACTURA ===")
-for nombre in ("informations", "report_invoice_document_inherited", "document_tax_totals", "report_invoice"):
-    vista = env.ref("l10n_do_glecf." + nombre, raise_if_not_found=False)
+# In Odoo 13 the Dominican invoice is the standard template with changes.
+for nombre in ("account.report_invoice_document", "account.report_invoice"):
+    vista = env.ref(nombre, raise_if_not_found=False)
     if not vista:
         print("%s: NO EXISTE" % nombre)
         continue
     print("%s: id=%s %s activa=%s fecha=%s" % (nombre, vista.id, origen(vista), vista.active, vista.write_date))
     heredadas(vista)
 
-vista = env.ref("l10n_do_glecf.informations", raise_if_not_found=False)
+vista = env.ref("account.report_invoice_document", raise_if_not_found=False)
 if vista:
     print()
-    print("=== ARQUITECTURA FINAL DE informations ===")
+    print("=== ARQUITECTURA FINAL DE LA FACTURA ===")
     print(etree.tostring(combinada(vista), encoding="unicode", pretty_print=True))
 
 print("=== FIN ===")

@@ -1,3 +1,4 @@
+import werkzeug.utils
 from markupsafe import Markup, escape
 
 from odoo import _, http
@@ -31,7 +32,7 @@ class GlecfConnect(http.Controller):
             company._glecf_finish_connection(code, pending)
         except GlecfError as failure:
             return self._page(failure.message)
-        return request.redirect(SETTINGS_URL, local=True)
+        return werkzeug.utils.redirect(SETTINGS_URL, 303)
 
     def _page(self, message):
         html = Markup(

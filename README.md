@@ -6,10 +6,9 @@ en Odoo como **comprobantes fiscales electrónicos (e-CF)**, tal como exige la
 **Ley núm. 32-23 de Facturación Electrónica** y su reglamento, el **Decreto
 587-24**.
 
-> **Solo con un plan de pago de GLECF** (Licencia Anual, Plan Pro o plan a
-> medida). El módulo se descarga gratis, también en la
-> [tienda de Odoo](https://apps.odoo.com/apps/modules/16.0/l10n_do_ecf_glecf),
-> pero el Plan Gratis de GLECF no incluye Odoo. Planes:
+> **Solo con un plan de pago de GLECF** (Plan Basic, Plan Pro o plan a
+> medida). El módulo se descarga gratis, pero el Plan Gratis de GLECF no
+> incluye Odoo. Planes:
 > [glecf.com/precios](https://glecf.com/precios/).
 
 > **En mejora continua.** El módulo funciona y se sigue ampliando. El manual,
@@ -17,9 +16,14 @@ en Odoo como **comprobantes fiscales electrónicos (e-CF)**, tal como exige la
 
 ## Versiones de Odoo
 
-Funciona en **Odoo 16, 17, 18, 19 y 20, Community y Enterprise**. Necesitas Odoo.sh o un servidor propio: Odoo Online no admite
-módulos externos. Cada versión
-tiene su rama, y esta es la de **Odoo 16**.
+Funciona en **Odoo 13, 16, 17, 18, 19 y 20, Community y Enterprise**. Necesitas
+un servidor propio u Odoo.sh: Odoo Online no admite módulos externos. Cada
+versión tiene su rama, y esta es la de **Odoo 13**.
+
+> **Odoo 13:** probado en Odoo 13 Community. En Enterprise 13 usa las mismas
+> piezas (todas son de Community), pero no se ha podido probar en un Odoo 13
+> Enterprise real: si es tu caso, escríbenos antes a soporte@glecf.com. La rama
+> de Odoo 13 se instala desde este repositorio; no está en la tienda de Odoo.
 
 | Tu Odoo | Rama | Tienda de Odoo | Localización dominicana |
 |---|---|---|---|
@@ -28,6 +32,7 @@ tiene su rama, y esta es la de **Odoo 16**.
 | Odoo 18 | [18.0](https://github.com/glecf/ecf-dgii-para-odoo/tree/18.0) | [18.0](https://apps.odoo.com/apps/modules/18.0/l10n_do_ecf_glecf) | Incluida |
 | Odoo 17 | [17.0](https://github.com/glecf/ecf-dgii-para-odoo/tree/17.0) | [17.0](https://apps.odoo.com/apps/modules/17.0/l10n_do_ecf_glecf) | Incluida |
 | Odoo 16 | [16.0](https://github.com/glecf/ecf-dgii-para-odoo/tree/16.0) | [16.0](https://apps.odoo.com/apps/modules/16.0/l10n_do_ecf_glecf) | Incluida |
+| Odoo 13 | [13.0](https://github.com/glecf/ecf-dgii-para-odoo/tree/13.0) | Desde este repositorio | Incluida |
 
 ## Cómo funciona
 
@@ -67,19 +72,29 @@ sus importes originales, como pide la DGII.
 
 ## Instalación
 
-**En Odoo.sh:** desde la
-[tienda de Odoo](https://apps.odoo.com/apps/modules/16.0/l10n_do_ecf_glecf),
-con tu sesión, elige tu versión y pulsa *Deploy on Odoo.sh*; o añade este
-repositorio como submódulo de tu rama.
-
-**En un servidor propio:** necesitas Odoo 16. La localización dominicana ya viene en este repositorio:
+Necesitas Odoo 13 en un servidor propio (o en Odoo.sh, añadiendo este
+repositorio como submódulo de tu rama). La localización dominicana ya viene en
+este repositorio:
 
 ```bash
-git clone -b 16.0 https://github.com/glecf/ecf-dgii-para-odoo.git
+git clone -b 13.0 https://github.com/glecf/ecf-dgii-para-odoo.git
 ```
 
-Añade esa carpeta al `addons_path` de Odoo, actualiza la lista de aplicaciones e
-instala **e-CF DGII para Odoo**. La localización se instala con él.
+Añade esa carpeta al `addons_path` de Odoo, reinicia Odoo, actualiza la lista de
+aplicaciones e instala **e-CF DGII para Odoo**. La localización se instala con
+él. Las dos carpetas van juntas: `l10n_do_ecf_glecf` y `l10n_do_glecf`.
+
+**Si tu Odoo 13 ya usa la localización dominicana de Indexa**
+(`l10n_do_accounting`, con o sin `l10n_do_debit_note`): `l10n_do_glecf` es ese
+mismo código con otro nombre, y al instalarse **se queda con lo que ya tienes**
+(tipos de comprobante, secuencias, facturas, permisos) sin copiar ni borrar
+nada. Haz antes una copia de seguridad. Si otro módulo tuyo depende de
+`l10n_do_accounting`, la instalación se detiene sin cambiar nada y te lo dice:
+escríbenos a soporte@glecf.com.
+
+**Varias empresas en el mismo Odoo:** cada empresa se conecta con su propia
+cuenta de GLECF (la de su RNC), y lleva sus secuencias y su certificado. El
+módulo no envía nada de una empresa con la clave de otra.
 
 Si el PDF de la factura sale sin QR o sin diseño, mira la sección «La factura
 impresa» del [manual](docs/manual.md).
@@ -128,11 +143,11 @@ contenedores: `sh verificar-instalacion.sh --contenedor NOMBRE`.
    elige tu certificado digital (.p12) y escribe su contraseña. Va directo a
    GLECF, que lo guarda cifrado; Odoo no guarda ni el archivo ni la contraseña.
 5. Pulsa *Configurar las secuencias e-NCF* y pon a cada tipo la fecha de
-   vencimiento que autorizó la DGII. El primer número de cada tipo se escribe
-   en su primera factura; después Odoo sigue solo.
+   vencimiento que autorizó la DGII y, en *Siguiente número*, el primero que te
+   toca; después Odoo sigue solo.
 6. Acepta el envío de tus facturas a GLECF.
-7. Publica tus facturas como siempre. Cada e-CF se firma y se envía a la DGII, y
-   la respuesta vuelve a la factura.
+7. Publica tus facturas como siempre. Cada e-CF se firma y se envía a la DGII
+   solo, en un minuto como mucho, y la respuesta vuelve a la factura.
 
 **Antes de pasar a Producción**, lee «Pasar a Producción» en el
 [manual](docs/manual.md): explica qué pasa con las facturas de prueba hechas en

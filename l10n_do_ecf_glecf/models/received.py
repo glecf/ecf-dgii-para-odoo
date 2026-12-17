@@ -116,13 +116,13 @@ class ResCompany(models.Model):
         a long list could run past the time Odoo gives a page."""
         self.ensure_one()
         self._glecf_check_admin()
-        self.env.ref("l10n_do_ecf_glecf.ir_cron_glecf_sync")._trigger()
         return {
             "type": "ir.actions.client",
             "tag": "display_notification",
             "params": {
                 "type": "info",
-                "message": _("Los e-CF recibidos nuevos entrarán como borradores en un momento."),
+                "title": _("e-CF recibidos"),
+                "message": _("Los e-CF recibidos nuevos entrarán como borradores en un minuto."),
             },
         }
 
@@ -136,7 +136,9 @@ class ResCompany(models.Model):
         the ones already brought, and the cursor only moves past what is saved."""
         self.ensure_one()
         client = self._glecf_client()
-        moves = self.env["account.move"].with_company(self).sudo()
+        moves = self.env["account.move"].with_context(
+            force_company=self.id, allowed_company_ids=self.ids
+        ).sudo()
         count = 0
         for _page in range(max_pages):
             answer = client.received_feed(after=self.glecf_received_cursor, limit=50)
@@ -182,8 +184,8 @@ class AccountMove(models.Model):
         supplier_rnc = _digits(item.get("rnc_emisor"))
         if supplier_rnc and item.get("encf") and self.search_count([
             ("company_id", "=", company.id),
-            ("move_type", "in", ("in_invoice", "in_refund")),
-            ("l10n_do_fiscal_number", "=", item["encf"]),
+            ("type", "in", ("in_invoice", "in_refund")),
+            ("ref", "=", item["encf"]),
             ("partner_id.vat", "=", supplier_rnc),
         ]):
             # Already typed in by hand: keep that one.
@@ -208,7 +210,7 @@ class AccountMove(models.Model):
         )
         journal = company._glecf_received_journal()
         values = {
-            "move_type": move_type,
+            "type": move_type,
             "company_id": company.id,
             "journal_id": journal.id,
             "partner_id": partner.id,
@@ -228,8 +230,8 @@ class AccountMove(models.Model):
             origin = self.search([
                 ("company_id", "=", company.id),
                 ("partner_id", "=", partner.id),
-                ("move_type", "=", "in_invoice"),
-                ("l10n_do_fiscal_number", "=", data["modified_ncf"]),
+                ("type", "=", "in_invoice"),
+                ("ref", "=", data["modified_ncf"]),
             ], limit=1)
             if origin and tipo == CREDIT_NOTE:
                 values["reversed_entry_id"] = origin.id
@@ -258,7 +260,7 @@ class AccountMove(models.Model):
     def _glecf_unreadable_received(self, company, item, reason):
         """Never lose a received e-CF: a draft with its XML and the reason."""
         move = self.create({
-            "move_type": "in_invoice",
+            "type": "in_invoice",
             "company_id": company.id,
             "journal_id": company._glecf_received_journal().id,
             "glecf_received_id": item["id"],
@@ -271,7 +273,7 @@ class AccountMove(models.Model):
         return True
 
     def _glecf_supplier(self, company, rnc, name):
-        partners = self.env["res.partner"].with_company(company)
+        partners = self.env["res.partner"].with_context(force_company=company.id)
         partner = partners.search([("vat", "=", rnc), ("company_id", "in", (company.id, False))], limit=1)
         if not partner and rnc:
             partner = partners.search([("vat", "ilike", rnc)], limit=1)
@@ -380,11 +382,11 @@ class AccountMove(models.Model):
             else:
                 self.message_post(body=_("Rechazada: no se podrá publicar. Puedes eliminar este borrador."))
 
-    def _post(self, soft=True):
+    def post(self):
         rejected = self.filtered(lambda m: m.glecf_approval_state == "rechazado")
         if rejected:
             raise UserError(
                 _("Rechazaste el e-CF %s ante la DGII: no se publica ni va al 606.")
-                % ", ".join(rejected.mapped(lambda m: m.l10n_do_fiscal_number or m.name))
+                % ", ".join(rejected.mapped(lambda m: m.ref or m.name))
             )
-        return super()._post(soft)
+        return super().post()

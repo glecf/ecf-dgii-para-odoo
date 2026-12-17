@@ -6,7 +6,9 @@ from datetime import datetime, timedelta
 from urllib.parse import quote
 
 import pytz
-from psycopg2.errors import SerializationFailure
+# psycopg2 2.7 (Odoo 13) has no «errors» module: a write that clashes with
+# another transaction raises this one.
+from psycopg2.extensions import TransactionRollbackError as SerializationFailure
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
@@ -20,6 +22,7 @@ from .ecf_builder import (
     _sequence_expiry,
     build_ecf_data,
     ecf_type,
+    ncf,
 )
 from .glecf_client import GlecfError
 
@@ -89,6 +92,9 @@ class AccountMove(models.Model):
     # QR uses it instead of rebuilding it here, so it always matches what the
     # DGII received (same signing time, same total).
     glecf_qr_url = fields.Char(string="Enlace de verificación de la DGII", copy=False, readonly=True)
+    # Why a credit or debit note is issued (RazonModificacion). Odoo 13 writes
+    # the reason in «ref», and the localization puts the e-NCF there on posting.
+    glecf_reason = fields.Char(string="Razón de la modificación", copy=False)
 
     @api.depends("l10n_do_ecf_security_code", "l10n_do_ecf_sign_date", "invoice_date", "glecf_qr_url")
     def _compute_l10n_do_electronic_stamp(self):
@@ -120,19 +126,18 @@ class AccountMove(models.Model):
         return expiry.strftime("%d/%m/%Y") if expiry else ""
 
     @api.depends(
-        "state", "move_type", "is_ecf_invoice", "l10n_latam_document_type_id",
-        "l10n_latam_manual_document_number", "company_id.glecf_auto_send",
-        "company_id.glecf_consent",
+        "state", "type", "is_ecf_invoice", "l10n_latam_document_type_id",
+        "journal_id", "company_id.glecf_auto_send", "company_id.glecf_consent",
     )
     def _compute_glecf_will_send(self):
         for move in self:
             move.glecf_will_send = bool(
                 move.state == "draft"
                 and move.is_ecf_invoice
-                and not move.l10n_latam_manual_document_number
+                and move._glecf_own_number()
                 and move.l10n_latam_document_type_id
                 and ecf_type(move) in SUPPORTED_TYPES
-                and move.move_type in move._glecf_move_types()
+                and move.type in move._glecf_move_types()
                 and move.company_id.glecf_auto_send
                 and move.company_id.glecf_consent
             )
@@ -144,9 +149,34 @@ class AccountMove(models.Model):
         return (
             self.state == "posted"
             and self.is_ecf_invoice
-            and not self.l10n_latam_manual_document_number
+            and self._glecf_own_number()
             and ecf_type(self) in SUPPORTED_TYPES
-            and self.move_type in self._glecf_move_types()
+            and self.type in self._glecf_move_types()
+        )
+
+    def _glecf_own_number(self):
+        """The company numbers this document itself, with one of its e-NCF
+        sequences. A vendor bill with the supplier's own e-NCF, typed by hand,
+        is not issued by this company."""
+        self.ensure_one()
+        return bool(self._get_document_type_sequence())
+
+    def _get_document_type_sequence(self):
+        """One e-NCF count per type and company, whatever the journal: the
+        localization counts per journal, and two journals of the same company
+        would give the same e-NCF twice (the DGII authorizes one range per
+        type)."""
+        sequences = super()._get_document_type_sequence()
+        if sequences and ecf_type(self) and self.l10n_latam_country_code == "DO":
+            return sequences[:1]._glecf_same_type()._glecf_numbering()
+        return sequences
+
+    def _glecf_in_company(self):
+        """Odoo 13 has no with_company(): the company of the invoice goes in
+        the context, so its accounts, taxes and sequences are the ones used."""
+        self.ensure_one()
+        return self.with_context(
+            force_company=self.company_id.id, allowed_company_ids=self.company_id.ids
         )
 
     def _glecf_move_types(self):
@@ -171,7 +201,7 @@ class AccountMove(models.Model):
             ("l10n_do_ecf_modification_code", "=", "1"),
             ("glecf_state", "!=", "rejected"),
         ], limit=1) or self.search(same_company + [
-            ("l10n_do_fiscal_number", "=", origin),
+            ("ref", "=", origin),
             ("glecf_state", "=", "rejected"),
         ], limit=1)
 
@@ -205,7 +235,7 @@ class AccountMove(models.Model):
         minor expense printed as taxed what goes as exempt (2026-11-01)."""
         self.ensure_one()
         tipo = self._glecf_printed_type()
-        lines = self.invoice_line_ids.filtered(lambda line: line.display_type == "product")
+        lines = self.invoice_line_ids.filtered(lambda line: not line.display_type)
         if tipo == "43":
             return {"taxed": 0.0, "exempt": sum(lines.mapped("price_total"))}
         if tipo == "47":
@@ -221,7 +251,14 @@ class AccountMove(models.Model):
             "exempt": sum((lines - taxed).mapped("price_subtotal")),
         }
 
-    def _post(self, soft=True):
+    def _reverse_move_vals(self, default_values, cancel=True):
+        values = super()._reverse_move_vals(default_values, cancel=cancel)
+        # The credit note wizard of the localization passes the reason typed.
+        if self.env.context.get("reason"):
+            values["glecf_reason"] = self.env.context["reason"]
+        return values
+
+    def post(self):
         for move in self:
             annulled = move._glecf_annulled_origin()
             if annulled:
@@ -230,7 +267,7 @@ class AccountMove(models.Model):
                     "sobre él, y el número de esta nota se perdería."
                 ) % {
                     "ncf": move.l10n_do_origin_ncf,
-                    "by": annulled.l10n_do_fiscal_number or annulled.name,
+                    "by": ncf(annulled) or annulled.name,
                 })
             # Same rejection, same lost number (code 615, 2026-10-30).
             origin = _origin(move) if ecf_type(move) in ("33", "34") else False
@@ -238,21 +275,11 @@ class AccountMove(models.Model):
                 raise UserError(_(
                     "La fecha de esta nota no puede ser anterior a la de %(ncf)s (%(date)s): "
                     "la DGII la rechazaría y el número se perdería."
-                ) % {"ncf": origin.l10n_do_fiscal_number, "date": origin.invoice_date.strftime("%d/%m/%Y")})
-        # The first e-NCF of each type is written by hand. The form asks for it,
-        # but nothing stopped posting without it: the invoice stayed posted with
-        # no number and failed later, when it was sent (2026-10-30).
-        missing = self.filtered(
-            lambda move: move.l10n_do_enable_first_sequence
-            and not move.l10n_latam_document_number
-        )
-        if missing:
-            raise UserError(_(
-                "Escribe el primer número fiscal de este tipo antes de confirmar "
-                "(empieza por %s). Debe ser el primero de la secuencia que te "
-                "autorizó la DGII."
-            ) % missing[0].l10n_latam_document_type_id.doc_code_prefix)
-        posted = super()._post(soft)
+                ) % {"ncf": ncf(origin), "date": origin.invoice_date.strftime("%d/%m/%Y")})
+        # In Odoo 13 the number comes from the sequence of the type on the
+        # journal: the first one is set in «Secuencias e-NCF», not on the invoice.
+        result = super().post()
+        posted = self.filtered(lambda move: move.state == "posted")
         # An invoice that was not sent or was rejected, corrected and posted
         # again, goes out again with the same e-NCF: GLECF reprocesses its
         # document because the idempotency key is the same.
@@ -260,13 +287,11 @@ class AccountMove(models.Model):
             lambda move: move.glecf_state in (False, "error", "rejected") and move._glecf_applies()
         )
         if to_send:
-            to_send.write({"glecf_state": "to_send", "glecf_message": False})
             # Never send inside the posting transaction: if it were rolled
             # back, the DGII would have a document Odoo does not. The job
-            # runs right after the commit.
-            if any(to_send.company_id.mapped("glecf_auto_send")):
-                self._glecf_trigger_sync()
-        return posted
+            # that runs every minute sends it.
+            to_send.write({"glecf_state": "to_send", "glecf_message": False})
+        return result
 
     def button_draft(self):
         for move in self:
@@ -291,19 +316,17 @@ class AccountMove(models.Model):
         past the time Odoo gives a request.
         """
         moves = self.filtered(lambda m: m.glecf_state in ("to_send", "error") and m._glecf_applies())
-        for company in moves.company_id:
+        for company in moves.mapped("company_id"):
             company._glecf_check_ready()
         moves.write({"glecf_state": "to_send", "glecf_requested": True, "glecf_message": False})
-        if moves:
-            self._glecf_trigger_sync()
         return {
             "type": "ir.actions.client",
             "tag": "display_notification",
             "params": {
                 "type": "info",
-                "message": _("%s e-CF se enviarán a la DGII en un momento.") % len(moves)
+                "title": _("e-CF"),
+                "message": _("%s e-CF se enviarán a la DGII en un minuto.") % len(moves)
                 if moves else _("No hay e-CF por enviar en lo seleccionado."),
-                "next": {"type": "ir.actions.act_window_close"},
             },
         }
 
@@ -315,7 +338,6 @@ class AccountMove(models.Model):
                 "glecf_state": "to_send", "glecf_requested": True, "glecf_message": False,
                 "glecf_retryable": False,
             })
-        self._glecf_trigger_sync()
         return True
 
     def action_glecf_correct(self):
@@ -339,7 +361,7 @@ class AccountMove(models.Model):
         # uuid) or a new number on the same invoice never takes the document
         # of another invoice.
         db_uuid = self.env["ir.config_parameter"].sudo().get_param("database.uuid", "")
-        return "odoo-%s-%s-%s" % (db_uuid.replace("-", "")[:12], self.id, self.l10n_do_fiscal_number)
+        return "odoo-%s-%s-%s" % (db_uuid.replace("-", "")[:12], self.id, ncf(self))
 
     def _glecf_send(self):
         self.ensure_one()
@@ -424,11 +446,11 @@ class AccountMove(models.Model):
         status = (document.get("status") or "").lower()
         self.write({"glecf_remote_status": status})
         encf = document.get("encf")
-        if encf and self.l10n_do_fiscal_number and encf != self.l10n_do_fiscal_number:
+        if encf and ncf(self) and encf != ncf(self):
             self._glecf_review(
                 _("GLECF devolvió el comprobante %(theirs)s, no el %(ours)s de esta factura. "
                   "No se ha tocado nada: escribe a soporte@glecf.com.")
-                % {"theirs": encf, "ours": self.l10n_do_fiscal_number}
+                % {"theirs": encf, "ours": ncf(self)}
             )
             return
         if status in WAITING:
@@ -455,7 +477,7 @@ class AccountMove(models.Model):
             values["l10n_do_ecf_sign_date"] = sign_date
         if document.get("xml_signed"):
             values["l10n_do_ecf_edi_file"] = base64.b64encode(document["xml_signed"].encode())
-            values["l10n_do_ecf_edi_file_name"] = "%s.xml" % self.l10n_do_fiscal_number
+            values["l10n_do_ecf_edi_file_name"] = "%s.xml" % ncf(self)
         self.write(values)
 
         if state == "rejected":
@@ -537,25 +559,33 @@ class AccountMove(models.Model):
         """Tell the screens showing this invoice that its e-CF status changed,
         so they reload on their own (static/src/js/glecf_refresh.js)."""
         users = self.create_uid | self.invoice_user_id | self.write_uid
-        for partner in users.filtered(lambda u: not u.share).partner_id:
-            self.env["bus.bus"]._sendone(partner, "glecf_move_updated", {"ids": self.ids})
+        partners = users.filtered(lambda u: not u.share).mapped("partner_id")
+        # Also who follows the invoice: the job itself is the last to write it.
+        partners |= self.message_partner_ids.filtered(
+            lambda p: any(not user.share for user in p.user_ids)
+        )
+        for partner in partners:
+            self.env["bus.bus"].sendone(
+                (self.env.cr.dbname, "res.partner", partner.id),
+                {"type": "glecf_move_updated", "ids": self.ids},
+            )
 
-    @api.depends("move_type", "reversed_entry_id", "invoice_line_ids.tax_ids")
+    @api.depends("type", "reversed_entry_id", "invoice_line_ids.tax_ids")
     def _compute_glecf_refund_missing_tax(self):
         for move in self:
             origin = move.reversed_entry_id
-            lines = move.invoice_line_ids.filtered(lambda line: line.display_type == "product")
+            lines = move.invoice_line_ids.filtered(lambda line: not line.display_type)
             move.glecf_refund_missing_tax = bool(
-                move.move_type in ("out_refund", "in_refund")
+                move.type in ("out_refund", "in_refund")
                 and origin and origin.amount_tax
-                and lines and not lines.tax_ids
+                and lines and not lines.mapped("tax_ids")
             )
 
     def action_glecf_add_origin_tax(self):
         """Put the tax of the original invoice on the credit note lines with none."""
         for move in self.filtered(lambda m: m.state == "draft" and m.glecf_refund_missing_tax):
             origin_lines = move.reversed_entry_id.invoice_line_ids.filtered(
-                lambda line: line.display_type == "product"
+                lambda line: not line.display_type
             )
             tax_sets = {line.tax_ids for line in origin_lines}
             if len(tax_sets) != 1:
@@ -564,19 +594,15 @@ class AccountMove(models.Model):
                     "la nota de crédito el que le corresponda."
                 ))
             taxes = tax_sets.pop()
-            move.invoice_line_ids.filtered(
-                lambda line: line.display_type == "product" and not line.tax_ids
-            ).write({"tax_ids": [(6, 0, taxes.ids)]})
+            # Through the invoice, so Odoo 13 rebuilds its tax lines.
+            move.write({"invoice_line_ids": [
+                (1, line.id, {"tax_ids": [(6, 0, taxes.ids)]})
+                for line in move.invoice_line_ids
+                if not line.display_type and not line.tax_ids
+            ]})
         return True
 
     # -- Background job -------------------------------------------------------
-
-    def _glecf_trigger_sync(self):
-        """Run the job now. If it clashes with the invoice being saved, the
-        «attempted» write fails before anything is sent and the invoice goes
-        on the next pass (see _glecf_send). A delay did not help: Odoo's job
-        runner only wakes up once a minute for a job due later (2026-10-29)."""
-        self.env.ref("l10n_do_ecf_glecf.ir_cron_glecf_sync")._trigger()
 
     @api.model
     def _glecf_wait_answers(self, moves, seconds=30):
@@ -586,14 +612,14 @@ class AccountMove(models.Model):
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
             self.env.cr.commit()
-            moves.invalidate_recordset()
+            moves.invalidate_cache()
             waiting = moves.filtered(lambda move: move.glecf_state == "sent")
             if not waiting:
                 return
             time.sleep(3)
             for move in waiting:
                 try:
-                    move.with_company(move.company_id)._glecf_refresh()
+                    move._glecf_in_company()._glecf_refresh()
                     if move.glecf_state != "sent":
                         move._glecf_notify_change()
                     self.env.cr.commit()
@@ -605,6 +631,8 @@ class AccountMove(models.Model):
 
     def _cron_glecf_sync(self, batch=50):
         """Send what is waiting and read the answers of what was sent.
+
+        Odoo 13 cannot wake a job up on demand, so this one runs every minute.
 
         Each invoice is committed on its own, so a failure never undoes the
         invoices sent before it, and one that breaks never stops the rest.
@@ -619,7 +647,7 @@ class AccountMove(models.Model):
             "|", ("glecf_requested", "=", True), ("company_id.glecf_auto_send", "=", True),
         ]
         pending = moves.search(to_send, order="id", limit=batch)
-        # Never checked first, then the ones checked longest ago. Odoo 16 does
+        # Never checked first, then the ones checked longest ago. Odoo 13 does
         # not take «nulls first» in an order.
         waiting = moves.search(
             [("glecf_state", "=", "sent"), ("glecf_last_check", "=", False)], order="id", limit=batch * 2
@@ -642,10 +670,10 @@ class AccountMove(models.Model):
                     # A fresh look at the invoice: it may have changed since the
                     # search (just posted, sent by another worker, back to draft).
                     self.env.cr.commit()
-                    move.invalidate_recordset()
+                    move.invalidate_cache()
                     if move.glecf_state != wanted:
                         break
-                    getattr(move.with_company(move.company_id), step)()
+                    getattr(move._glecf_in_company(), step)()
                     if move.glecf_state != wanted:
                         move._glecf_notify_change()
                     self.env.cr.commit()
@@ -677,36 +705,13 @@ class AccountMove(models.Model):
             except Exception:
                 self.env.cr.rollback()
                 _logger.exception("GLECF: received e-CF of %s not brought", company.name)
-        for company in pending.company_id | stale:
+        for company in pending.mapped("company_id") | stale:
             try:
                 company._glecf_refresh_account()
                 self.env.cr.commit()
             except Exception:
                 self.env.cr.rollback()
                 _logger.info("GLECF: plan of %s not available", company.name)
-        # The DGII answers in seconds and the next pass is minutes away: while
-        # something was just sent, come back soon (2026-10-30). Past ten minutes
-        # the DGII is slow and the regular pass is enough.
-        now = fields.Datetime.now()
-        if moves.search_count([
-            ("glecf_state", "=", "sent"),
-            ("glecf_sent_at", ">=", fields.Datetime.subtract(now, minutes=10)),
-        ]):
-            self.env.ref("l10n_do_ecf_glecf.ir_cron_glecf_sync")._trigger(
-                fields.Datetime.add(now, seconds=20)
-            )
-        # The DGII usually answers within a minute or two: while something sent
-        # in the last quarter of an hour still waits, look again in 30 seconds
-        # instead of the usual five minutes. Older ones wait for the usual run.
-        fresh = fields.Datetime.subtract(fields.Datetime.now(), minutes=15)
-        # Also what is still waiting to go out (it clashed with someone saving
-        # it): only what this job would send, or it would loop forever.
-        if moves.search_count(to_send) or moves.search_count(
-            [("glecf_state", "=", "sent"), ("glecf_sent_at", ">=", fresh)]
-        ):
-            self.env.ref("l10n_do_ecf_glecf.ir_cron_glecf_sync")._trigger(
-                at=fields.Datetime.now() + timedelta(seconds=30)
-            )
 
 
 def _parse_sign_date(text):

@@ -8,96 +8,62 @@
            smaller than the CSS asks, hence 29 mm and 13 mm;
          - the signing date with its time, in Dominican time;
          - the text under the QR, smaller than the invoice body (Jorge,
-           2026-10-29). -->
+           2026-10-29).
+         In Odoo 13 the Dominican invoice is the standard template with
+         changes, not a template of its own. -->
     <template id="report_invoice_document_ecf"
               inherit_id="l10n_do_glecf.report_invoice_document_inherited">
-        <xpath expr="//img[contains(@t-att-src, 'barcode_type=QR')]" position="attributes">
-            <attribute name="t-att-src">'/report/barcode/?barcode_type=QR&amp;width=400&amp;height=400&amp;value=' + o.l10n_do_electronic_stamp</attribute>
+        <xpath expr="//img[contains(@t-att-src, 'type=QR')]" position="attributes">
+            <attribute name="t-att-src">'/report/barcode/?type=QR&amp;width=400&amp;height=400&amp;value=' + o.l10n_do_electronic_stamp</attribute>
             <attribute name="style">width: 29mm; height: 29mm;</attribute>
         </xpath>
-        <xpath expr="//img[contains(@t-att-src, 'barcode_type=QR')]/../.." position="attributes">
-            <attribute name="style" add="padding-left: 13mm; font-size: 9pt; line-height: 1.3" separator=";"/>
+        <xpath expr="//img[contains(@t-att-src, 'type=QR')]/../../.." position="attributes">
+            <attribute name="style">display: inline-block; float: left; padding-left: 13mm; font-size: 9pt; line-height: 1.3; page-break-inside: avoid</attribute>
         </xpath>
         <xpath expr="//t[@t-if='o.l10n_do_ecf_sign_date']/span" position="attributes">
             <attribute name="t-esc">o._glecf_sign_date_text()</attribute>
         </xpath>
-        <!-- Amounts and labels of the totals follow this language too, and they
-             came out in English with a contact in English (2026-10-30). -->
-        <xpath expr="//t[@t-set='o'][1]" position="before">
-            <t t-set="lang" t-value="o._glecf_report_lang() or lang"/>
-        </xpath>
-        <!-- Odoo 16 has no line break after the totals: the blank second page
-             of Odoo 17 (2026-10-30) does not happen here. -->
+        <!-- The ITBIS of the line, without the withholdings (2026-10-30). -->
         <xpath expr="//span[@id='line_tax_ids']" position="attributes">
-            <attribute name="t-esc">', '.join(tax.name for tax in line.tax_ids) if not ecf_representation else '%s %s' % (o.currency_id.symbol, '{0:,.2f}'.format(o._glecf_line_itbis(line)))</attribute>
+            <attribute name="t-esc">', '.join(map(lambda x: (x.description or x.name), line.tax_ids)) if not ecf_representation else '%s %s' % (o.currency_id.symbol, '{0:,.2f}'.format(o._glecf_line_itbis(line)))</attribute>
         </xpath>
         <!-- A minor expense goes to the DGII with the ITBIS inside the price. -->
         <xpath expr="//span[@t-field='line.price_unit']" position="replace">
             <t t-if="o._glecf_printed_type() != '43'">$0</t>
             <span t-if="o._glecf_printed_type() == '43'" class="text-nowrap"
-                  t-out="line.price_total / (line.quantity or 1)"
+                  t-esc="line.price_total / (line.quantity or 1)"
                   t-options='{"widget": "float", "precision": 2}'/>
         </xpath>
         <xpath expr="//span[@t-field='line.price_subtotal']" position="replace">
             <t t-if="o._glecf_printed_type() != '43'">$0</t>
             <span t-if="o._glecf_printed_type() == '43'" class="text-nowrap"
-                  t-out="line.price_total"
+                  t-esc="line.price_total"
                   t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
         </xpath>
-        <!-- The stamp never splits between two sheets: with withholdings and
-             «Total a pagar», the signing date fell alone on a second page
-             (Odoo 16, 2026-11-22). The PDF engine only obeys this on a plain
-             block, so the row stops being a flex row; it has one child. -->
-        <xpath expr="//img[contains(@t-att-src, 'barcode_type=QR')]/../../../.." position="attributes">
-            <attribute name="style">display: block; page-break-inside: avoid</attribute>
-        </xpath>
-    </template>
-
-    <!-- After the withholdings, what is actually paid (2026-10-30).
-         o_total paints the row in the Boxed layout, and the amounts of this
-         table came out dark on dark, unreadable. -->
-    <template id="document_tax_totals_ecf" inherit_id="l10n_do_glecf.document_tax_totals">
         <!-- The amounts sent to the DGII, not the ones of the invoice taxes
              (2026-11-01). A minor expense has no ITBIS in its e-CF. -->
-        <xpath expr="//tr[hasclass('o_subtotal')]//span" position="replace">
-            <t t-if="o._glecf_printed_type() != '43'">$0</t>
-            <span t-else="" class="text-nowrap" t-out="o._glecf_report_amounts()['exempt']"
-                  t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
-        </xpath>
         <xpath expr="//tr[@t-if='tax_aml.tax_line_id.amount > 0']" position="attributes">
             <attribute name="t-if">tax_aml.tax_line_id.amount > 0 and o._glecf_printed_type() != '43'</attribute>
         </xpath>
         <xpath expr="//t[@t-set='total_exempt_amount']" position="after">
-            <t t-set="total_amount_taxed" t-value="o._glecf_report_amounts()['taxed']"/>
-            <t t-set="total_exempt_amount" t-value="o._glecf_report_amounts()['exempt']"/>
-        </xpath>
-        <xpath expr="//tr[td[normalize-space()='Monto Gravado']]" position="attributes">
-            <attribute name="class" remove="o_total" separator=" "/>
-        </xpath>
-        <xpath expr="//tr[td/strong[normalize-space()='Total']]" position="attributes">
-            <attribute name="class" remove="o_total" separator=" "/>
-        </xpath>
-        <xpath expr="." position="inside">
-            <tr class="border-black" t-if="o.line_ids.filtered(lambda line: line.tax_line_id.amount &lt; 0)">
-                <td><strong>Total a pagar</strong></td>
-                <td class="text-end">
-                    <span class="text-nowrap" t-out="o.amount_total"
-                          t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
-                </td>
-            </tr>
+            <t t-if="ecf_representation">
+                <t t-set="total_amount_taxed" t-value="o._glecf_report_amounts()['taxed']"/>
+                <t t-set="total_exempt_amount" t-value="o._glecf_report_amounts()['exempt']"/>
+            </t>
         </xpath>
     </template>
 
-    <!-- Printed in Spanish whatever the language of the contact. -->
-    <template id="report_invoice_ecf" inherit_id="l10n_do_glecf.report_invoice">
-        <xpath expr="//t[@t-call='l10n_do_glecf.report_invoice_document_inherited']" position="attributes">
-            <attribute name="t-lang">o._glecf_report_lang() or lang</attribute>
+    <!-- Printed in Spanish whatever the language of the contact: titles,
+         dates and amounts came out in English with a contact in English
+         (2026-10-30). Only for e-CF. -->
+    <template id="report_invoice_ecf" inherit_id="account.report_invoice">
+        <xpath expr="//t[@t-set='lang']" position="attributes">
+            <attribute name="t-value">(o.is_ecf_invoice and o._glecf_report_lang()) or o.partner_id.lang</attribute>
         </xpath>
     </template>
-    <!-- Odoo 16 prints also through «with payments». -->
-    <template id="report_invoice_with_payments_ecf" inherit_id="l10n_do_glecf.report_invoice_with_payments">
-        <xpath expr="//t[@t-call='l10n_do_glecf.report_invoice_document_inherited']" position="attributes">
-            <attribute name="t-lang">o._glecf_report_lang() or lang</attribute>
+    <template id="report_invoice_with_payments_ecf" inherit_id="account.report_invoice_with_payments">
+        <xpath expr="//t[@t-set='lang']" position="attributes">
+            <attribute name="t-value">(o.is_ecf_invoice and o._glecf_report_lang()) or o.partner_id.lang</attribute>
         </xpath>
     </template>
 </odoo>
