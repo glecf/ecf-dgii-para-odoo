@@ -52,6 +52,19 @@ class IrSequence(models.Model):
         journals would give the same e-NCF twice."""
         return self.sorted(lambda row: (-row.number_next_actual, row.id))[:1]
 
+    def _glecf_never_used(self):
+        """Nobody has set where this type starts, and the company has no
+        document of it: its first invoice asks for the first e-NCF."""
+        self.ensure_one()
+        if self.number_next_actual != 1:
+            return False
+        return not self.env["account.move"].sudo().search_count([
+            ("company_id", "=", self.company_id.id),
+            ("l10n_latam_document_type_id", "=", self.l10n_latam_document_type_id.id),
+            ("state", "in", ("posted", "cancel")),
+            ("ref", "=like", (self.prefix or "") + "%"),
+        ])
+
     @api.model
     def _glecf_issued_domain(self, companies):
         """One row per type, the one that numbers. With several journals every

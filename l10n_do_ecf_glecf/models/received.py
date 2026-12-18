@@ -116,13 +116,14 @@ class ResCompany(models.Model):
         a long list could run past the time Odoo gives a page."""
         self.ensure_one()
         self._glecf_check_admin()
+        self.env["account.move"]._glecf_trigger_sync()
         return {
             "type": "ir.actions.client",
             "tag": "display_notification",
             "params": {
                 "type": "info",
                 "title": _("e-CF recibidos"),
-                "message": _("Los e-CF recibidos nuevos entrarán como borradores en un minuto."),
+                "message": _("Los e-CF recibidos nuevos entrarán como borradores en un momento."),
             },
         }
 

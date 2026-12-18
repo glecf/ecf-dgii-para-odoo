@@ -59,6 +59,8 @@ class ResConfigSettings(models.TransientModel):
     @api.depends("company_id")
     def _compute_glecf_invoice_notice(self):
         textos = {
+            "informations_ecf_cliente": "ocultar el «ID Cliente» vacío",
+            "totales_ecf_a_pagar": "las retenciones y el «Total a pagar»",
             "informations_ecf_vencimiento": "el vencimiento del e-NCF",
         }
         partes = []

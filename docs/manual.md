@@ -92,15 +92,16 @@ Portal de Certificación.
 ## 5. Las secuencias e-NCF
 
 **Configurar las secuencias e-NCF** abre una lista con una fila por cada tipo de
-comprobante. Pon a cada uno la fecha de vencimiento que autorizó la DGII y, en
-**Siguiente número**, el primero que te toca: valen para ese tipo en todos tus
-diarios. En amarillo, las que aún tienen la fecha que
+comprobante. Pon a cada uno la fecha de vencimiento que autorizó la DGII: vale
+para ese tipo en todos tus diarios. En amarillo, las que aún tienen la fecha que
 puso Odoo; si esa fecha es la correcta, activa «Revisada».
 
 ![Secuencias e-NCF](img/04-secuencias.png)
 
-Después del primero, Odoo sigue solo. La columna **Siguiente e-NCF** enseña el
-número completo que llevará la próxima factura de ese tipo.
+El primer número de cada tipo se escribe en su primera factura. Después Odoo
+sigue solo. La columna **Siguiente e-NCF** enseña el número completo que llevará
+la próxima factura de ese tipo, y **Siguiente número** permite cambiarlo si
+alguna vez hace falta.
 
 ## 6. Facturar
 
@@ -109,18 +110,20 @@ Antes de la primera factura, marca **Datos que se envían a GLECF** en Ajustes.
 1. En *Facturación > Clientes > Facturas*, pulsa **Nuevo** y elige el cliente.
    Odoo propone el tipo: **Crédito Fiscal** si el cliente tiene RNC, **Consumo**
    si no.
-2. Añade las líneas con su **ITBIS** y pulsa **Confirmar**.
+2. La primera factura de cada tipo pide el **Primer e-NCF** (por ejemplo
+   E310000000001). Después Odoo sigue solo.
+3. Añade las líneas con su **ITBIS** y pulsa **Confirmar**.
 
 ![Factura nueva, en borrador](img/10-factura-nueva.png)
 
-En un minuto como mucho sale a la DGII y la respuesta vuelve a la factura. El
+En unos segundos sale a la DGII y la respuesta vuelve a la factura. El
 estado cambia solo en la pantalla, sin recargar.
 
 ![Factura aceptada por la DGII](img/11-factura-aceptada.png)
 
 | Estado | Qué significa |
 |---|---|
-| Por enviar | Sale sola en un minuto como mucho. Si **Enviar al publicar** está desactivado en Ajustes, pulsa **Enviar a la DGII** |
+| Por enviar | Sale sola en unos segundos. Si **Enviar al publicar** está desactivado en Ajustes, pulsa **Enviar a la DGII** |
 | Esperando a la DGII | Enviado; falta la respuesta |
 | Aceptado | Listo |
 | Aceptado con observaciones | Válido; lee el mensaje |

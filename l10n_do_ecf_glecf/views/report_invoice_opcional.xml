@@ -3,6 +3,46 @@
      as data: ir_ui_view.py applies each one only where its nodes exist, so a
      customized invoice cannot stop the install. -->
 <odoo>
+    <!-- A consumer with no identification: no empty «ID Cliente:» line. -->
+    <template id="informations_ecf_cliente" inherit_id="l10n_do_glecf.report_invoice_document_inherited">
+        <xpath expr="//div[@name='invoice_partner_address']/strong[1]" position="attributes">
+            <attribute name="t-if">vat_len</attribute>
+        </xpath>
+        <xpath expr="//div[@name='invoice_partner_address']/span[1]" position="attributes">
+            <attribute name="t-if">vat_len</attribute>
+        </xpath>
+        <xpath expr="//div[@name='invoice_partner_address']/br[1]" position="attributes">
+            <attribute name="t-if">vat_len</attribute>
+        </xpath>
+    </template>
+
+    <!-- After the total, the withholdings and what is actually paid
+         (2026-10-30). In Odoo 13 the withholdings only printed in the report
+         «with payments», and the total stopped before them. -->
+    <template id="totales_ecf_a_pagar" inherit_id="l10n_do_glecf.report_invoice_document_inherited">
+        <xpath expr="//span[@t-field='o.amount_total']/../.." position="after">
+            <t t-set="glecf_withholdings_printed" t-value="True"/>
+            <t t-set="glecf_withholdings" t-value="is_l10n_do_invoice and o.l10n_latam_tax_ids.filtered(lambda line: line.tax_line_id.amount &lt; 0)"/>
+            <t t-if="glecf_withholdings">
+                <tr t-foreach="glecf_withholdings" t-as="tax_aml">
+                    <td><span class="text-nowrap" t-esc="tax_aml.tax_line_id.description or tax_aml.tax_line_id.name"/></td>
+                    <td class="text-right o_price_total">
+                        <span class="text-nowrap"
+                              t-esc="abs(tax_aml.balance if o.currency_id == o.company_id.currency_id else tax_aml.amount_currency)"
+                              t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                    </td>
+                </tr>
+                <tr class="border-black">
+                    <td><strong>Total a pagar</strong></td>
+                    <td class="text-right">
+                        <span class="text-nowrap" t-esc="o.amount_total"
+                              t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                    </td>
+                </tr>
+            </t>
+        </xpath>
+    </template>
+
     <!-- Column I of the DGII format: printing it is mandatory in every type but
          E32 and E34, and E41, E43 and E47 are vendor bills (2026-11-01). The
          sequence expiry printed is the one sent to the DGII (in the test

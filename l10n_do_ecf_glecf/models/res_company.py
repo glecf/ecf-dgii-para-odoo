@@ -379,10 +379,16 @@ class ResCompany(models.Model):
             raise UserError(error.message) from error
         mismatch = self._glecf_rnc_mismatch_message()
         if mismatch:
-            # Odoo 13 cannot show a notice and reload the screen in one go: what
-            # was read is kept, and the error tells what is wrong.
-            self.env.cr.commit()
-            raise UserError(mismatch)
+            return {
+                "type": "ir.actions.client",
+                "tag": "glecf_notify",
+                "params": {
+                    "type": "danger",
+                    "title": _("Esta clave de API es de otra empresa"),
+                    "message": mismatch,
+                    "sticky": True,
+                },
+            }
         if self.glecf_certificate_name:
             message = _("La clave de API funciona. Certificado de %(name)s, válido hasta %(date)s.") % {
                 "name": self.glecf_certificate_name,
@@ -391,10 +397,19 @@ class ResCompany(models.Model):
             }
         else:
             message = _("La clave de API funciona. Ahora sube tu certificado digital.")
-        # Odoo 13 cannot show a notice and reload Settings in one go: reload,
-        # so the plan, the certificate and the DGII status read now are seen.
-        _logger.info("GLECF: %s", message)
-        return {"type": "ir.actions.client", "tag": "reload"}
+        # «glecf_notify» (static/src/js/glecf_notify.js) shows the notice and
+        # refreshes Settings: the plan, the certificate and the DGII status
+        # read now are seen.
+        return {
+            "type": "ir.actions.client",
+            "tag": "glecf_notify",
+            "params": {
+                "type": "success",
+                "title": _("Conectado con GLECF"),
+                "message": message,
+                "sticky": False,
+            },
+        }
 
 
 def _base_url(company):

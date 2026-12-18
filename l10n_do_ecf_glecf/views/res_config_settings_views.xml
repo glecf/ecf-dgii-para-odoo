@@ -178,7 +178,7 @@
                         </div>
                         <div class="o_setting_right_pane">
                             <label for="glecf_auto_send" string="Enviar al publicar"/>
-                            <div class="text-muted">Cada e-CF se envía solo, en un minuto como mucho, después de publicarlo. Si no, usa «Enviar a la DGII» en la factura.</div>
+                            <div class="text-muted">Cada e-CF se envía solo, en unos segundos, después de publicarlo. Si no, usa «Enviar a la DGII» en la factura.</div>
                         </div>
                     </div>
                     <div class="col-12 col-lg-6 o_setting_box" id="glecf_received" attrs="{'invisible': [('glecf_api_key', 'in', [False, '', 0])]}">

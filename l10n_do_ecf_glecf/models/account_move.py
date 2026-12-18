@@ -1,17 +1,21 @@
 import base64
 import logging
 import re
+import threading
 import time
 from datetime import datetime, timedelta
 from urllib.parse import quote
 
+import psycopg2
 import pytz
 # psycopg2 2.7 (Odoo 13) has no «errors» module: a write that clashes with
 # another transaction raises this one.
 from psycopg2.extensions import TransactionRollbackError as SerializationFailure
 
-from odoo import _, api, fields, models
+import odoo
+from odoo import SUPERUSER_ID, _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools import config
 
 from .ecf_builder import (
     DR_TZ,
@@ -95,6 +99,15 @@ class AccountMove(models.Model):
     # Why a credit or debit note is issued (RazonModificacion). Odoo 13 writes
     # the reason in «ref», and the localization puts the e-NCF there on posting.
     glecf_reason = fields.Char(string="Razón de la modificación", copy=False)
+    # The first e-NCF of each type is typed on its first invoice, as in the
+    # other versions: Odoo 13 numbers from a sequence, which starts there.
+    glecf_first_number = fields.Char(
+        string="Primer e-NCF", copy=False,
+        help="El primer número de la secuencia que te autorizó la DGII para este "
+             "tipo de comprobante. Solo se pide en la primera factura de cada tipo; "
+             "después Odoo sigue solo.",
+    )
+    glecf_first_number_needed = fields.Boolean(compute="_compute_glecf_first_number_needed")
 
     @api.depends("l10n_do_ecf_security_code", "l10n_do_ecf_sign_date", "invoice_date", "glecf_qr_url")
     def _compute_l10n_do_electronic_stamp(self):
@@ -170,6 +183,55 @@ class AccountMove(models.Model):
         if sequences and ecf_type(self) and self.l10n_latam_country_code == "DO":
             return sequences[:1]._glecf_same_type()._glecf_numbering()
         return sequences
+
+    def _glecf_first_sequence(self):
+        """The sequence this draft would start: the one of its type, when the
+        company has never issued an e-CF of that type. Empty otherwise."""
+        self.ensure_one()
+        none = self.env["ir.sequence"]
+        if not (
+            self.state == "draft"
+            and self.is_ecf_invoice
+            and self.l10n_latam_document_type_id
+            and ecf_type(self) in SUPPORTED_TYPES
+            and self.type in self._glecf_move_types()
+        ):
+            return none
+        sequence = self._get_document_type_sequence()
+        # Posted before and back in draft: it keeps its number.
+        if not sequence or (self.ref or "").startswith(sequence.prefix or "E"):
+            return none
+        return sequence if sequence._glecf_never_used() else none
+
+    @api.depends("state", "type", "journal_id", "l10n_latam_document_type_id", "is_ecf_invoice", "ref")
+    def _compute_glecf_first_number_needed(self):
+        for move in self:
+            move.glecf_first_number_needed = bool(move._glecf_first_sequence())
+
+    def _glecf_start_sequences(self):
+        """Before posting: the first invoice of each type starts its sequence
+        at the number typed on it. Without it nothing stopped posting, and the
+        invoice took a number the DGII never authorized."""
+        started = set()
+        for move in self:
+            sequence = move._glecf_first_sequence()
+            if not sequence or sequence.id in started:
+                continue
+            prefix = sequence.prefix or ""
+            number = (move.glecf_first_number or "").strip().upper()
+            if not number:
+                raise UserError(_(
+                    "Escribe el primer número fiscal de este tipo antes de confirmar "
+                    "(empieza por %s). Debe ser el primero de la secuencia que te "
+                    "autorizó la DGII."
+                ) % prefix)
+            if not re.match(r"^%s\d{10}$" % re.escape(prefix), number):
+                raise UserError(_(
+                    "%(number)s no es un e-NCF de este tipo: empieza por %(prefix)s "
+                    "y lleva diez dígitos después, como %(prefix)s0000000001."
+                ) % {"number": number, "prefix": prefix})
+            sequence.sudo().write({"number_next_actual": int(number[len(prefix):])})
+            started.add(sequence.id)
 
     def _glecf_in_company(self):
         """Odoo 13 has no with_company(): the company of the invoice goes in
@@ -276,8 +338,7 @@ class AccountMove(models.Model):
                     "La fecha de esta nota no puede ser anterior a la de %(ncf)s (%(date)s): "
                     "la DGII la rechazaría y el número se perdería."
                 ) % {"ncf": ncf(origin), "date": origin.invoice_date.strftime("%d/%m/%Y")})
-        # In Odoo 13 the number comes from the sequence of the type on the
-        # journal: the first one is set in «Secuencias e-NCF», not on the invoice.
+        self._glecf_start_sequences()
         result = super().post()
         posted = self.filtered(lambda move: move.state == "posted")
         # An invoice that was not sent or was rejected, corrected and posted
@@ -287,10 +348,12 @@ class AccountMove(models.Model):
             lambda move: move.glecf_state in (False, "error", "rejected") and move._glecf_applies()
         )
         if to_send:
+            to_send.write({"glecf_state": "to_send", "glecf_message": False})
             # Never send inside the posting transaction: if it were rolled
             # back, the DGII would have a document Odoo does not. The job
-            # that runs every minute sends it.
-            to_send.write({"glecf_state": "to_send", "glecf_message": False})
+            # runs right after the commit.
+            if any(to_send.mapped("company_id.glecf_auto_send")):
+                self._glecf_trigger_sync()
         return result
 
     def button_draft(self):
@@ -319,13 +382,15 @@ class AccountMove(models.Model):
         for company in moves.mapped("company_id"):
             company._glecf_check_ready()
         moves.write({"glecf_state": "to_send", "glecf_requested": True, "glecf_message": False})
+        if moves:
+            self._glecf_trigger_sync()
         return {
             "type": "ir.actions.client",
             "tag": "display_notification",
             "params": {
                 "type": "info",
                 "title": _("e-CF"),
-                "message": _("%s e-CF se enviarán a la DGII en un minuto.") % len(moves)
+                "message": _("%s e-CF se enviarán a la DGII en un momento.") % len(moves)
                 if moves else _("No hay e-CF por enviar en lo seleccionado."),
             },
         }
@@ -338,6 +403,7 @@ class AccountMove(models.Model):
                 "glecf_state": "to_send", "glecf_requested": True, "glecf_message": False,
                 "glecf_retryable": False,
             })
+        self._glecf_trigger_sync()
         return True
 
     def action_glecf_correct(self):
@@ -604,6 +670,20 @@ class AccountMove(models.Model):
 
     # -- Background job -------------------------------------------------------
 
+    def _glecf_trigger_sync(self):
+        """Run the job as soon as this transaction is saved.
+
+        Odoo 13 cannot wake a scheduled job up on demand (that came with
+        Odoo 15), so the same job runs on a thread of its own, started after
+        the commit: never inside the posting transaction. It takes the lock of
+        the scheduled job, so both never run at once, and if it cannot start
+        (server stopping, lock busy) the pass of every minute sends the e-CF.
+        """
+        if config["test_enable"] or getattr(threading.current_thread(), "testing", False):
+            return
+        dbname = self.env.cr.dbname
+        self.env.cr.after("commit", lambda: _start_sync(dbname))
+
     @api.model
     def _glecf_wait_answers(self, moves, seconds=30):
         """Ask for the answer right after sending. The DGII takes seconds and
@@ -632,7 +712,8 @@ class AccountMove(models.Model):
     def _cron_glecf_sync(self, batch=50):
         """Send what is waiting and read the answers of what was sent.
 
-        Odoo 13 cannot wake a job up on demand, so this one runs every minute.
+        It runs right after an invoice is posted (_glecf_trigger_sync) and,
+        as a safety net, every minute.
 
         Each invoice is committed on its own, so a failure never undoes the
         invoices sent before it, and one that breaks never stops the rest.
@@ -723,3 +804,65 @@ def _parse_sign_date(text):
     except ValueError:
         return False
     return DR_TZ.localize(local).astimezone(pytz.utc).replace(tzinfo=None)
+
+
+# -- The job, right after posting ---------------------------------------------
+
+_sync_guard = threading.Lock()
+# Database -> True when another run was asked for while one was going.
+_sync_running = {}
+
+
+def _start_sync(dbname):
+    """One thread per database: a request that arrives while it runs makes it
+    run once more, instead of starting a second one."""
+    with _sync_guard:
+        if dbname in _sync_running:
+            _sync_running[dbname] = True
+            return
+        _sync_running[dbname] = False
+    thread = threading.Thread(target=_run_sync, args=(dbname,), name="glecf-sync")
+    thread.daemon = True
+    thread.start()
+
+
+def _run_sync(dbname):
+    threading.current_thread().dbname = dbname
+    try:
+        while True:
+            _sync_once(dbname)
+            with _sync_guard:
+                if not _sync_running.get(dbname):
+                    return
+                _sync_running[dbname] = False
+    except Exception:
+        _logger.exception("GLECF: the e-CF were not sent right away; the pass of every minute will")
+    finally:
+        with _sync_guard:
+            _sync_running.pop(dbname, None)
+
+
+def _sync_once(dbname, patience=45):
+    registry = odoo.registry(dbname)
+    with api.Environment.manage(), registry.cursor() as lock_cr:
+        env = api.Environment(lock_cr, SUPERUSER_ID, {})
+        cron = env.ref("l10n_do_ecf_glecf.ir_cron_glecf_sync", raise_if_not_found=False)
+        if not cron:
+            return
+        # The same lock Odoo takes to run the scheduled job: while one of the
+        # two runs, the other waits or skips its turn.
+        deadline = time.monotonic() + patience
+        while True:
+            try:
+                lock_cr.execute(
+                    "SELECT id FROM ir_cron WHERE id = %s FOR UPDATE NOWAIT",
+                    [cron.id], log_exceptions=False,
+                )
+                break
+            except psycopg2.OperationalError:
+                lock_cr.rollback()
+                if time.monotonic() > deadline:
+                    return
+                time.sleep(2)
+        with registry.cursor() as cr:
+            api.Environment(cr, SUPERUSER_ID, {})["account.move"]._cron_glecf_sync()

@@ -56,8 +56,19 @@ class GlecfCertificateWizard(models.TransientModel):
             raise UserError(error.message) from error
 
         company.sudo()._glecf_store_certificate(certificate)
-        # Back to Settings, reloaded: the holder and the expiry show there.
-        return {"type": "ir.actions.client", "tag": "reload"}
+        # The notice, and Settings refreshed behind it: the holder and the
+        # expiry show there (static/src/js/glecf_notify.js).
+        return {
+            "type": "ir.actions.client",
+            "tag": "glecf_notify",
+            "params": {
+                "type": "success",
+                "title": _("Certificado subido a GLECF"),
+                "message": _("Válido hasta %s. Tus e-CF se firmarán con él.")
+                % (company.glecf_certificate_valid_until or "-"),
+                "sticky": False,
+            },
+        }
 
     def _forget_certificate(self):
         """Empty the file and the password in the database right now.

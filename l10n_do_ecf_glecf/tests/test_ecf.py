@@ -65,6 +65,8 @@ class TestEcfOdoo13(TransactionCase):
                 (0, 0, {"name": "Exento", "quantity": 1, "price_unit": 50.0, "tax_ids": [(6, 0, [])]}),
             ],
         })
+        if move.glecf_first_number_needed:
+            move.glecf_first_number = "E310000000101"
         move.post()
         return move
 
@@ -133,8 +135,35 @@ class TestEcfOdoo13(TransactionCase):
         ).create({"reason": "Devolución de prueba", "l10n_do_ecf_modification_code": "3", "refund_method": "refund"})
         wizard._onchange_move_id()
         note = self.env["account.move"].browse(wizard.reverse_moves()["res_id"])
+        self.assertTrue(note.glecf_first_number_needed)
+        note.glecf_first_number = "E340000000007"
         note.post()
-        self.assertRegex(ncf(note), r"^E34\d{10}$")
+        self.assertEqual(ncf(note), "E340000000007")
         reference = build_ecf_data(note)["InformacionReferencia"]
         self.assertEqual(reference["NCFModificado"], move.ref)
         self.assertEqual(reference["RazonModificacion"], "Devolución de prueba")
+
+    def test_06_first_number_on_first_invoice(self):
+        """The first invoice of a type asks for its first e-NCF and starts the
+        sequence there; the next one follows on its own."""
+        move = self.env["account.move"].create({
+            "type": "out_invoice",
+            "partner_id": self.partner.id,
+            "journal_id": self.sale_journals[0].id,
+            "invoice_date": fields.Date.today(),
+            "invoice_line_ids": [
+                (0, 0, {"name": "Servicio", "quantity": 1, "price_unit": 100.0, "tax_ids": [(6, 0, self.tax.ids)]}),
+            ],
+        })
+        self.assertTrue(move.glecf_first_number_needed)
+        with self.assertRaises(UserError):
+            move.post()
+        move.glecf_first_number = "E320000000001"
+        with self.assertRaises(UserError):
+            move.post()
+        move.glecf_first_number = "e310000000250"
+        move.post()
+        self.assertEqual(ncf(move), "E310000000250")
+        following = self._invoice()
+        self.assertFalse(following.glecf_first_number)
+        self.assertEqual(ncf(following), "E310000000251")

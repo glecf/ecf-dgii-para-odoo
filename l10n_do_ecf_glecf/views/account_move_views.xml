@@ -53,6 +53,12 @@
                             string="Añadir el ITBIS de la factura original" class="btn btn-warning btn-sm ml-2"/>
                 </div>
             </xpath>
+            <!-- The first e-NCF of each type, on its first invoice. -->
+            <xpath expr="//field[@name='l10n_latam_document_number']" position="after">
+                <field name="glecf_first_number_needed" invisible="1"/>
+                <field name="glecf_first_number" placeholder="E310000000001"
+                       attrs="{'invisible': [('glecf_first_number_needed', '=', False)], 'required': [('glecf_first_number_needed', '=', True)]}"/>
+            </xpath>
             <xpath expr="//group[@id='header_right_group']" position="inside">
                 <field name="glecf_state" attrs="{'invisible': [('glecf_state', '=', False)]}"/>
                 <field name="glecf_message" attrs="{'invisible': [('glecf_message', 'in', [False, ''])]}"/>

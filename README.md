@@ -143,11 +143,11 @@ contenedores: `sh verificar-instalacion.sh --contenedor NOMBRE`.
    elige tu certificado digital (.p12) y escribe su contraseña. Va directo a
    GLECF, que lo guarda cifrado; Odoo no guarda ni el archivo ni la contraseña.
 5. Pulsa *Configurar las secuencias e-NCF* y pon a cada tipo la fecha de
-   vencimiento que autorizó la DGII y, en *Siguiente número*, el primero que te
-   toca; después Odoo sigue solo.
+   vencimiento que autorizó la DGII. El primer número de cada tipo se escribe
+   en su primera factura; después Odoo sigue solo.
 6. Acepta el envío de tus facturas a GLECF.
 7. Publica tus facturas como siempre. Cada e-CF se firma y se envía a la DGII
-   solo, en un minuto como mucho, y la respuesta vuelve a la factura.
+   solo, en unos segundos, y la respuesta vuelve a la factura.
 
 **Antes de pasar a Producción**, lee «Pasar a Producción» en el
 [manual](docs/manual.md): explica qué pasa con las facturas de prueba hechas en
