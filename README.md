@@ -7,8 +7,9 @@ en Odoo como **comprobantes fiscales electrónicos (e-CF)**, tal como exige la
 587-24**.
 
 > **Solo con un plan de pago de GLECF** (Plan Basic, Plan Pro o plan a
-> medida). El módulo se descarga gratis, pero el Plan Gratis de GLECF no
-> incluye Odoo. Planes:
+> medida). El módulo se descarga gratis, también en la
+> [tienda de Odoo](https://apps.odoo.com/apps/modules/13.0/l10n_do_ecf_glecf),
+> pero el Plan Gratis de GLECF no incluye Odoo. Planes:
 > [glecf.com/precios](https://glecf.com/precios/).
 
 > **En mejora continua.** El módulo funciona y se sigue ampliando. El manual,
@@ -22,8 +23,7 @@ versión tiene su rama, y esta es la de **Odoo 13**.
 
 > **Odoo 13:** probado en Odoo 13 Community. En Enterprise 13 usa las mismas
 > piezas (todas son de Community), pero no se ha podido probar en un Odoo 13
-> Enterprise real: si es tu caso, escríbenos antes a soporte@glecf.com. La rama
-> de Odoo 13 se instala desde este repositorio; no está en la tienda de Odoo.
+> Enterprise real: si es tu caso, escríbenos antes a soporte@glecf.com.
 
 | Tu Odoo | Rama | Tienda de Odoo | Localización dominicana |
 |---|---|---|---|
@@ -32,7 +32,7 @@ versión tiene su rama, y esta es la de **Odoo 13**.
 | Odoo 18 | [18.0](https://github.com/glecf/ecf-dgii-para-odoo/tree/18.0) | [18.0](https://apps.odoo.com/apps/modules/18.0/l10n_do_ecf_glecf) | Incluida |
 | Odoo 17 | [17.0](https://github.com/glecf/ecf-dgii-para-odoo/tree/17.0) | [17.0](https://apps.odoo.com/apps/modules/17.0/l10n_do_ecf_glecf) | Incluida |
 | Odoo 16 | [16.0](https://github.com/glecf/ecf-dgii-para-odoo/tree/16.0) | [16.0](https://apps.odoo.com/apps/modules/16.0/l10n_do_ecf_glecf) | Incluida |
-| Odoo 13 | [13.0](https://github.com/glecf/ecf-dgii-para-odoo/tree/13.0) | Desde este repositorio | Incluida |
+| Odoo 13 | [13.0](https://github.com/glecf/ecf-dgii-para-odoo/tree/13.0) | [13.0](https://apps.odoo.com/apps/modules/13.0/l10n_do_ecf_glecf) | Incluida |
 
 ## Cómo funciona
 
@@ -72,8 +72,12 @@ sus importes originales, como pide la DGII.
 
 ## Instalación
 
-Necesitas Odoo 13 en un servidor propio (o en Odoo.sh, añadiendo este
-repositorio como submódulo de tu rama). La localización dominicana ya viene en
+**En Odoo.sh:** desde la
+[tienda de Odoo](https://apps.odoo.com/apps/modules/13.0/l10n_do_ecf_glecf),
+con tu sesión, pulsa *Deploy on Odoo.sh*; o añade este repositorio como
+submódulo de tu rama.
+
+**En un servidor propio** con Odoo 13. La localización dominicana ya viene en
 este repositorio:
 
 ```bash
